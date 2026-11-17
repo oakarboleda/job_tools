@@ -361,12 +361,69 @@ def _fetch_smartrecruiters_board(session: requests.Session, board: dict, seen_ur
     return posts
 
 
+def _bamboo_location_fields(job: dict) -> tuple[str, str, bool | None]:
+    """
+    Parse BambooHR list/detail location fields.
+    locationType: 0=on-site, 1=remote, 2=hybrid (official BambooHR ATS API).
+    isRemote is almost always null on public boards — do not trust it alone.
+    """
+    loc_obj = job.get("location") if isinstance(job.get("location"), dict) else {}
+    ats_loc = job.get("atsLocation") if isinstance(job.get("atsLocation"), dict) else {}
+    country = (
+        loc_obj.get("country")
+        or loc_obj.get("addressCountry")
+        or ats_loc.get("country")
+        or ""
+    )
+    location = ", ".join(
+        filter(
+            None,
+            [
+                loc_obj.get("city") or ats_loc.get("city") or "",
+                loc_obj.get("state") or ats_loc.get("state") or "",
+                country,
+            ],
+        )
+    )
+
+    lt = str(job.get("locationType") or "").strip().lower()
+    raw_remote = job.get("isRemote")
+    is_remote: bool | None
+    if raw_remote in (True, 1, "1", "true", "True"):
+        is_remote = True
+    elif raw_remote in (False, 0, "0", "false", "False"):
+        is_remote = False
+    elif lt in {"1", "remote"}:
+        is_remote = True
+    elif lt in {"2", "hybrid"}:
+        is_remote = False
+        if location and "hybrid" not in location.lower():
+            location = f"{location} (Hybrid)"
+        elif not location:
+            location = "Hybrid"
+    elif lt in {"0", "onsite", "on-site", "on_site"}:
+        is_remote = False
+    else:
+        is_remote = None
+
+    if is_remote and not location:
+        location = "Remote"
+
+    # "US Employee" etc. — treat as US when country/location are blank
+    emp = str(job.get("employmentStatusLabel") or "")
+    if not country and re.search(r"\b(US|USA|United States)\b", emp, re.IGNORECASE):
+        country = "US"
+
+    return location, str(country or ""), is_remote
+
+
 def _fetch_bamboohr_board(session: requests.Session, board: dict, seen_urls: set[str], cutoff: datetime) -> list[JobPost]:
     slug = board["slug"]
     r = session.get(
         f"https://{slug}.bamboohr.com/careers/list",
         headers={"Accept": "application/json"},
         timeout=15,
+        allow_redirects=False,
     )
     if r.status_code != 200 or "json" not in r.headers.get("content-type", ""):
         return []
@@ -376,19 +433,19 @@ def _fetch_bamboohr_board(session: requests.Session, board: dict, seen_urls: set
         job_id = str(j.get("id") or "")
         url = f"https://{slug}.bamboohr.com/careers/{job_id}" if job_id else ""
         title = j.get("jobOpeningName") or ""
-        loc_obj = j.get("location") or {}
-        location = ", ".join(
-            filter(None, [loc_obj.get("city", ""), loc_obj.get("state", ""), loc_obj.get("country", "")])
-        )
-        is_remote = str(j.get("locationType", "")).lower() == "remote" or bool(j.get("isRemote"))
+        location, country, is_remote = _bamboo_location_fields(j)
 
         if (
             not url
             or url in seen_urls
             or not _matches_role_filter(title)
-            or not _is_us_eligible(location, country_code=loc_obj.get("country", ""), is_remote=is_remote)
+            or not _is_us_eligible(location, country_code=country, is_remote=is_remote)
         ):
             continue
+
+        work_mode = _infer_work_mode(location, is_remote)
+        if str(j.get("locationType") or "").strip() in {"2", "hybrid"} and work_mode != "Remote":
+            work_mode = "Hybrid"
 
         posts.append(
             JobPost(
@@ -398,7 +455,7 @@ def _fetch_bamboohr_board(session: requests.Session, board: dict, seen_urls: set
                 company=slug,
                 url=url,
                 location=location or ("Remote" if is_remote else ""),
-                work_arrangement=_infer_work_mode(location, is_remote),
+                work_arrangement=work_mode,
                 employment_type=j.get("employmentStatusLabel") or "",
                 tags=j.get("departmentLabel") or "",
             )
