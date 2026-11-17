@@ -1,0 +1,14 @@
+# Google OAuth & API secrets
+credentials.json
+authorized_user.json
+.env
+
+.idea/
+
+# Playwright persistent session cookies
+.pw_profile/
+
+# Python artifacts
+__pycache__/
+*.pyc
+.venv/
