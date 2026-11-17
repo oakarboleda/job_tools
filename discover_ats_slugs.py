@@ -25,6 +25,14 @@ CDX_PAGE_DELAY_SECONDS = 0.4
 CDX_PAGE_SIZE = 1000
 CDX_PAGE_TIMEOUT = 60
 
+# Per-ATS CDX page caps (Greenhouse stays small + recent-only)
+ATS_MAX_CDX_PAGES: dict[str, int] = {
+    "greenhouse": 5,
+}
+
+# Only keep boards that have at least one USA-eligible job posting
+USA_ONLY = True
+
 # Retries apply only to per-slug board verification (not CDX page fetches)
 SLUG_VERIFY_RETRIES = 3
 SLUG_VERIFY_BACKOFF_SECONDS = 1.5
@@ -35,11 +43,42 @@ ATS_PATTERNS: dict[str, list[str]] = {
     "lever": ["jobs.lever.co/*", "jobs.eu.lever.co/*"],
     "smartrecruiters": ["jobs.smartrecruiters.com/*", "careers.smartrecruiters.com/*"],
     "workday": ["*.myworkdayjobs.com/*"],
-    "bamboohr": ["*.bamboohr.com/careers/list"],
+    # /careers/list is often CDX-timeout; broader paths + registry seed fill the gap
+    "bamboohr": ["*.bamboohr.com/careers/list", "*.bamboohr.com/careers/*"],
     "icims": ["careers-*.icims.com/*", "jobs-*.icims.com/*"],
     "join": ["join.com/companies/*"],
     "paylocity": ["recruiting.paylocity.com/recruiting/jobs/All/*"],
 }
+
+NON_US_LOCATION_RE = re.compile(
+    r"\b("
+    r"canada|toronto|vancouver|montreal|ottawa|calgary|"
+    r"united kingdom|uk|england|london|manchester|edinburgh|scotland|ireland|dublin|"
+    r"germany|berlin|munich|hamburg|frankfurt|france|paris|lyon|spain|madrid|barcelona|"
+    r"netherlands|amsterdam|rotterdam|sweden|stockholm|poland|warsaw|krakow|"
+    r"portugal|lisbon|porto|italy|milan|rome|switzerland|zurich|geneva|"
+    r"austria|vienna|belgium|brussels|denmark|copenhagen|norway|oslo|finland|helsinki|"
+    r"czech|prague|romania|bucharest|ukraine|kyiv|estonia|tallinn|lithuania|vilnius|"
+    r"india|bengaluru|bangalore|hyderabad|pune|mumbai|delhi|chennai|gurgaon|noida|"
+    r"australia|sydney|melbourne|brisbane|new zealand|auckland|"
+    r"singapore|japan|tokyo|south korea|seoul|china|beijing|shanghai|shenzhen|hong kong|taiwan|taipei|"
+    r"brazil|sao paulo|são paulo|mexico|mexico city|cdmx|argentina|buenos aires|colombia|bogota|bogotá|chile|santiago|costa rica|"
+    r"israel|tel aviv|uae|dubai|abu dhabi|egypt|cairo|south africa|cape town|nigeria|lagos|"
+    r"emea|apac|latam|europe|european union|eu only"
+    r")\b",
+    re.IGNORECASE,
+)
+
+US_EXPLICIT_RE = re.compile(
+    r"\b(united states|u\.s\.a?\.?|usa|north america|americas|remote\s*[-–—(/]\s*us)\b"
+    r"|,\s*(us|usa)\b"
+    r"|,\s*(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b"
+    r"|\b(new york|san francisco|seattle|austin|boston|chicago|denver|los angeles|atlanta|"
+    r"minneapolis|st\.?\s*paul|portland|miami|dallas|houston|raleigh|durham|"
+    r"salt lake city|phoenix|san diego|san jose|palo alto|mountain view|sunnyvale|"
+    r"menlo park|bellevue)\b",
+    re.IGNORECASE,
+)
 
 ATS_KEYS = tuple(ATS_PATTERNS.keys())
 
@@ -76,7 +115,27 @@ RESERVED_SLUGS = {
 }
 
 WORKDAY_LOCALE_RE = re.compile(r"^[a-z]{2}(-[A-Za-z]{2,4})?$")
-BAMBOOHR_IGNORED_SUBDOMAINS = {"www", "app", "api", "help", "support", "resources", "login"}
+BAMBOOHR_IGNORED_SUBDOMAINS = {
+    "www",
+    "app",
+    "api",
+    "help",
+    "support",
+    "resources",
+    "login",
+    "newsroom",
+    "documentation",
+    "partners",
+    "partner-portal",
+}
+
+# Public BambooHR board index (Common Crawl wildcards rarely return careers boards)
+BAMBOOHR_REGISTRY_URL = "https://deriverge.com/tools/data/ats/bamboohr.json"
+
+# BambooHR locationType: 0=on-site, 1=remote, 2=hybrid (official ATS API)
+BAMBOO_LOCATION_TYPE_REMOTE = {"1", "remote"}
+BAMBOO_LOCATION_TYPE_HYBRID = {"2", "hybrid"}
+BAMBOO_LOCATION_TYPE_ONSITE = {"0", "onsite", "on-site", "on_site"}
 
 
 @dataclass
@@ -86,6 +145,164 @@ class VerifiedBoard:
     board_url: str
     api_url: str
     open_jobs: int
+
+
+def is_us_location(location: str = "", country_code: str = "") -> bool:
+    """True when a job location/country looks USA-eligible (not remote-only gated)."""
+    loc = (location or "").strip()
+    cc = (country_code or "").strip().upper()
+
+    if cc in ("US", "USA", "UNITED STATES", "UNITED STATES OF AMERICA"):
+        return True
+    if cc and cc not in ("US", "USA", "UNITED STATES", "UNITED STATES OF AMERICA", ""):
+        # Explicit non-US country code
+        if len(cc) <= 3 or cc.replace(" ", "") in {
+            "CA",
+            "CAN",
+            "GB",
+            "UK",
+            "DE",
+            "FR",
+            "IN",
+            "AU",
+            "NL",
+            "IE",
+            "ES",
+            "IT",
+            "BR",
+            "MX",
+            "JP",
+            "SG",
+            "SE",
+            "PL",
+            "PT",
+            "IL",
+        }:
+            return False
+
+    if loc and NON_US_LOCATION_RE.search(loc) and not US_EXPLICIT_RE.search(loc):
+        return False
+    if loc and US_EXPLICIT_RE.search(loc):
+        return True
+
+    # Unqualified remote / empty — treat as possibly US-hirable when USA_ONLY
+    # (company boards without country often still hire US). Prefer explicit US.
+    if not loc and not cc:
+        return False
+    if re.search(r"\bremote\b", loc, re.IGNORECASE) and not NON_US_LOCATION_RE.search(loc):
+        return True
+    return False
+
+
+def count_us_jobs(ats: str, jobs: list) -> int:
+    """Count jobs on a board that look USA-based."""
+    if not jobs:
+        return 0
+    n = 0
+    for j in jobs:
+        if not isinstance(j, dict):
+            continue
+        loc = ""
+        country = ""
+
+        if ats == "ashby":
+            loc = j.get("location") or ""
+            addr = (j.get("address") or {}).get("postalAddress") or {}
+            country = addr.get("addressCountry") or ""
+            if j.get("isRemote") and not loc and not country:
+                # Remote with no country — include (US-hirable remote boards)
+                n += 1
+                continue
+        elif ats == "greenhouse":
+            # offices: [{name, location: {name}}] or location.name
+            offices = j.get("offices") or []
+            parts = []
+            for off in offices:
+                if not isinstance(off, dict):
+                    continue
+                parts.append(str(off.get("name") or ""))
+                oloc = off.get("location")
+                if isinstance(oloc, dict):
+                    parts.append(str(oloc.get("name") or ""))
+                elif isinstance(oloc, str):
+                    parts.append(oloc)
+            loc_obj = j.get("location")
+            if isinstance(loc_obj, dict):
+                parts.append(str(loc_obj.get("name") or ""))
+            elif isinstance(loc_obj, str):
+                parts.append(loc_obj)
+            loc = ", ".join(p for p in parts if p)
+        elif ats == "lever":
+            # categories.location, country, workplaceType
+            cats = j.get("categories") or {}
+            loc = cats.get("location") or j.get("location") or ""
+            country = j.get("country") or cats.get("commitment") or ""
+            # Lever country is often like "US" / "United States"
+            if isinstance(country, str) and country.lower() in ("us", "usa", "united states"):
+                n += 1
+                continue
+            country = j.get("country") or ""
+        elif ats == "smartrecruiters":
+            loc_obj = j.get("location") or {}
+            if isinstance(loc_obj, dict):
+                country = loc_obj.get("country") or loc_obj.get("countryCode") or ""
+                parts = [
+                    loc_obj.get("city") or "",
+                    loc_obj.get("region") or "",
+                    country,
+                ]
+                loc = ", ".join(p for p in parts if p)
+            else:
+                loc = str(loc_obj or "")
+        elif ats == "bamboohr":
+            loc_obj = j.get("location") if isinstance(j.get("location"), dict) else {}
+            ats_loc = j.get("atsLocation") if isinstance(j.get("atsLocation"), dict) else {}
+            country = (
+                loc_obj.get("country")
+                or loc_obj.get("addressCountry")
+                or ats_loc.get("country")
+                or ""
+            )
+            parts = [
+                loc_obj.get("city") or ats_loc.get("city") or "",
+                loc_obj.get("state") or ats_loc.get("state") or "",
+                country,
+            ]
+            loc = ", ".join(p for p in parts if p)
+            emp = str(j.get("employmentStatusLabel") or "")
+            if re.search(r"\b(US|USA|United States)\b", emp, re.IGNORECASE):
+                n += 1
+                continue
+            lt = str(j.get("locationType") or "").strip().lower()
+            is_remote = (
+                j.get("isRemote") in (True, 1, "1", "true", "True")
+                or lt in BAMBOO_LOCATION_TYPE_REMOTE
+            )
+            if is_remote and not loc and not country:
+                # Remote with no country — include (US-hirable remote boards)
+                n += 1
+                continue
+        elif ats == "workday":
+            loc = j.get("locationsText") or ""
+        elif ats == "join":
+            loc = j.get("location") or j.get("city") or ""
+            workplace = j.get("workplace")
+            if not loc and isinstance(workplace, dict):
+                loc = workplace.get("location") or ""
+            if isinstance(loc, dict):
+                country = loc.get("country") or loc.get("countryCode") or ""
+                loc = ", ".join(
+                    filter(None, [loc.get("city"), loc.get("state"), country])
+                )
+        elif ats == "paylocity":
+            loc = j.get("LocationName") or j.get("Location") or ""
+            country = j.get("Country") or ""
+        else:
+            loc = str(j.get("location") or j.get("locationsText") or "")
+
+        if is_us_location(str(loc or ""), str(country or "")):
+            n += 1
+    return n
 
 
 def build_session() -> requests.Session:
@@ -104,7 +321,7 @@ def build_session() -> requests.Session:
     return session
 
 
-def get_latest_cdx_endpoint(session: requests.Session) -> str:
+def get_latest_cdx_collection(session: requests.Session) -> dict:
     resp = session.get(COLLINFO_URL, timeout=20)
     resp.raise_for_status()
     collections = resp.json()
@@ -112,10 +329,28 @@ def get_latest_cdx_endpoint(session: requests.Session) -> str:
         raise RuntimeError("Common Crawl collinfo.json returned no collections.")
     latest = collections[0]
     print(f"Using Common Crawl index: {latest['id']} ({latest['name']})")
-    return latest["cdx-api"]
+    return latest
 
 
-def get_cdx_num_pages(session: requests.Session, cdx_api: str, pattern: str) -> int:
+def _cdx_from_timestamp(collection: dict) -> str | None:
+    """Convert collection 'from' ISO time → CDX from=YYYYMMDDhhmmss (most recent crawl)."""
+    raw = (collection.get("from") or "").strip()
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return dt.strftime("%Y%m%d%H%M%S")
+    except ValueError:
+        digits = re.sub(r"\D", "", raw)
+        return digits[:14] if len(digits) >= 8 else None
+
+
+def get_cdx_num_pages(
+    session: requests.Session,
+    cdx_api: str,
+    pattern: str,
+    from_ts: str | None = None,
+) -> int:
     params = {
         "url": pattern,
         "output": "json",
@@ -123,6 +358,8 @@ def get_cdx_num_pages(session: requests.Session, cdx_api: str, pattern: str) -> 
         "showNumPages": "true",
         "pageSize": CDX_PAGE_SIZE,
     }
+    if from_ts:
+        params["from"] = from_ts
     resp = session.get(cdx_api, params=params, timeout=45)
     if resp.status_code == 404:
         return 0
@@ -146,28 +383,45 @@ def query_cdx_all_pages(
     cdx_api: str,
     pattern: str,
     max_pages: int | None = None,
+    from_ts: str | None = None,
+    most_recent: bool = False,
 ) -> list[str]:
-    total_pages = get_cdx_num_pages(session, cdx_api, pattern)
+    total_pages = get_cdx_num_pages(session, cdx_api, pattern, from_ts=from_ts)
     if total_pages == 0:
         print(f"  0 pages found for {pattern}")
         return []
 
     target_pages = min(total_pages, max_pages) if max_pages is not None else total_pages
+
+    # For "most recent" caps: take the last N pages of the index window
+    if most_recent and max_pages is not None and total_pages > target_pages:
+        page_start = total_pages - target_pages
+    else:
+        page_start = 0
+    page_numbers = list(range(page_start, page_start + target_pages))
+
     print(
         f"  {pattern}: {total_pages} CDX pages "
-        f"(fetching {target_pages} @ pageSize={CDX_PAGE_SIZE})"
+        f"(fetching {target_pages} @ pageSize={CDX_PAGE_SIZE}"
+        f"{', most-recent pages' if page_start else ''}"
+        f"{', from=' + from_ts if from_ts else ''})"
     )
 
+    # url -> newest timestamp seen (when most_recent)
+    best: dict[str, str] = {}
     urls: list[str] = []
-    for page_num in range(target_pages):
+
+    for i, page_num in enumerate(page_numbers):
         params = {
             "url": pattern,
             "output": "json",
-            "fl": "url",
+            "fl": "url,timestamp" if most_recent else "url",
             "filter": "status:200",
             "page": page_num,
             "pageSize": CDX_PAGE_SIZE,
         }
+        if from_ts:
+            params["from"] = from_ts
         try:
             resp = session.get(cdx_api, params=params, timeout=CDX_PAGE_TIMEOUT)
             if resp.status_code == 404:
@@ -181,20 +435,34 @@ def query_cdx_all_pages(
                     continue
                 try:
                     record = json.loads(line)
-                    if record.get("url"):
-                        urls.append(record["url"])
-                        page_count += 1
                 except json.JSONDecodeError:
                     continue
+                url = record.get("url")
+                if not url:
+                    continue
+                page_count += 1
+                if most_recent:
+                    ts = str(record.get("timestamp") or "")
+                    prev = best.get(url)
+                    if prev is None or ts > prev:
+                        best[url] = ts
+                else:
+                    urls.append(url)
 
-            print(f"    Page {page_num + 1}/{target_pages}: +{page_count} URLs")
-            if page_num + 1 < target_pages:
+            print(
+                f"    Page {page_num + 1}/{total_pages} "
+                f"({i + 1}/{target_pages}): +{page_count} URLs"
+            )
+            if i + 1 < target_pages:
                 time.sleep(CDX_PAGE_DELAY_SECONDS)
 
         except Exception as e:
             # No page-level retries — continue; slug verification retries separately
-            print(f"    ! Failed page {page_num + 1}/{target_pages} for {pattern}: {e}")
+            print(f"    ! Failed page {page_num + 1}/{total_pages} for {pattern}: {e}")
 
+    if most_recent:
+        # Newest timestamps first
+        return [u for u, _ in sorted(best.items(), key=lambda kv: kv[1], reverse=True)]
     return urls
 
 
@@ -268,40 +536,111 @@ def extract_slug_from_url(ats: str, raw_url: str) -> str | None:
     return candidate if ats in ("ashby", "smartrecruiters") else candidate.lower()
 
 
+def harvest_bamboohr_registry(
+    session: requests.Session,
+    usa_only: bool = True,
+) -> list[str]:
+    """
+    Seed BambooHR subdomains from the public DeriVerge board index.
+    Common Crawl rarely indexes {slug}.bamboohr.com/careers/list.
+    """
+    r = session.get(BAMBOOHR_REGISTRY_URL, timeout=60)
+    r.raise_for_status()
+    payload = r.json()
+    rows = payload.get("rows") or []
+    # columns: company, key, country, openJobs [, website]
+    slugs: set[str] = set()
+    for row in rows:
+        if not isinstance(row, (list, tuple)) or len(row) < 2:
+            continue
+        key = str(row[1] or "").strip().lower()
+        if not key or key in BAMBOOHR_IGNORED_SUBDOMAINS:
+            continue
+        if not re.match(r"^[a-z0-9-]+$", key):
+            continue
+        country = str(row[2] or "").strip().upper() if len(row) > 2 else ""
+        if usa_only and country and country not in ("US", "USA", "UNITED STATES"):
+            continue
+        slugs.add(key)
+    return sorted(slugs)
+
+
 def harvest_all_slugs(
     session: requests.Session,
     cdx_api: str,
     max_pages_per_pattern: int | None = None,
     ats_filter: list[str] | None = None,
+    from_ts: str | None = None,
+    usa_only: bool = True,
 ) -> dict[str, list[str]]:
     selected = ats_filter or list(ATS_PATTERNS)
-    patterns = {ats: ATS_PATTERNS[ats] for ats in selected if ats in ATS_PATTERNS}
+    patterns = {ats: list(ATS_PATTERNS[ats]) for ats in selected if ats in ATS_PATTERNS}
+
+    # Skip EU Lever crawl when USA-only
+    if usa_only and "lever" in patterns:
+        patterns["lever"] = [p for p in patterns["lever"] if "eu.lever" not in p]
 
     harvested: dict[str, set[str]] = {ats: set() for ats in patterns}
 
     for ats, url_patterns in patterns.items():
+        ats_cap = ATS_MAX_CDX_PAGES.get(ats)
+        if max_pages_per_pattern is not None and ats_cap is not None:
+            page_limit: int | None = min(max_pages_per_pattern, ats_cap)
+        elif ats_cap is not None:
+            page_limit = ats_cap
+        else:
+            page_limit = max_pages_per_pattern
+
+        most_recent = ats == "greenhouse"
         print(f"\n[Harvesting {ats.upper()}]")
+        if page_limit is not None:
+            print(
+                f"  Cap: {page_limit} CDX page(s)"
+                f"{' (most recent)' if most_recent else ''}"
+            )
+
         for pattern in url_patterns:
             urls = query_cdx_all_pages(
                 session,
                 cdx_api,
                 pattern,
-                max_pages=max_pages_per_pattern,
+                max_pages=page_limit,
+                from_ts=from_ts if most_recent else None,
+                most_recent=most_recent,
             )
             for u in urls:
                 slug = extract_slug_from_url(ats, u)
                 if slug:
                     harvested[ats].add(slug)
 
+        # BambooHR: CDX wildcards usually time out / miss careers boards
+        if ats == "bamboohr":
+            print("  Seeding from public BambooHR registry…")
+            try:
+                seeded = harvest_bamboohr_registry(session, usa_only=usa_only)
+                before = len(harvested[ats])
+                harvested[ats].update(seeded)
+                print(
+                    f"  Registry: +{len(harvested[ats]) - before} slugs "
+                    f"({len(seeded)} candidates, {len(harvested[ats])} total)"
+                )
+            except Exception as e:
+                print(f"  ! Registry seed failed: {e}")
+
     return {ats: sorted(slugs) for ats, slugs in harvested.items()}
 
 
-def verify_single_board(session: requests.Session, ats: str, slug: str) -> VerifiedBoard | None:
+def verify_single_board(
+    session: requests.Session,
+    ats: str,
+    slug: str,
+    usa_only: bool = True,
+) -> VerifiedBoard | None:
     """Verify one board slug; retries transient errors per slug only."""
     last_error: Exception | None = None
     for attempt in range(1, SLUG_VERIFY_RETRIES + 1):
         try:
-            return _verify_single_board_once(session, ats, slug)
+            return _verify_single_board_once(session, ats, slug, usa_only=usa_only)
         except Exception as e:
             last_error = e
             if attempt < SLUG_VERIFY_RETRIES:
@@ -312,8 +651,32 @@ def verify_single_board(session: requests.Session, ats: str, slug: str) -> Verif
     return None
 
 
+def _maybe_us_board(
+    ats: str,
+    slug: str,
+    board_url: str,
+    api_url: str,
+    jobs: list,
+    usa_only: bool,
+    fallback_total: int | None = None,
+) -> VerifiedBoard | None:
+    if not jobs and not fallback_total:
+        return None
+    if not usa_only:
+        total = fallback_total if fallback_total is not None else len(jobs)
+        return VerifiedBoard(ats, slug, board_url, api_url, total) if total else None
+
+    us_count = count_us_jobs(ats, jobs) if jobs else 0
+    if us_count <= 0:
+        return None
+    return VerifiedBoard(ats, slug, board_url, api_url, us_count)
+
+
 def _verify_single_board_once(
-    session: requests.Session, ats: str, slug: str
+    session: requests.Session,
+    ats: str,
+    slug: str,
+    usa_only: bool = True,
 ) -> VerifiedBoard | None:
     try:
         if ats == "ashby":
@@ -324,8 +687,7 @@ def _verify_single_board_once(
                 r.raise_for_status()
             if r.status_code == 200:
                 jobs = r.json().get("jobs", [])
-                if jobs:
-                    return VerifiedBoard(ats, slug, board_url, api_url, len(jobs))
+                return _maybe_us_board(ats, slug, board_url, api_url, jobs, usa_only)
 
         elif ats == "greenhouse":
             api_url = f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs"
@@ -335,14 +697,13 @@ def _verify_single_board_once(
                 r.raise_for_status()
             if r.status_code == 200:
                 jobs = r.json().get("jobs", [])
-                if jobs:
-                    return VerifiedBoard(ats, slug, board_url, api_url, len(jobs))
+                return _maybe_us_board(ats, slug, board_url, api_url, jobs, usa_only)
 
         elif ats == "lever":
-            for region_host, web_host in [
-                ("api.lever.co", "jobs.lever.co"),
-                ("api.eu.lever.co", "jobs.eu.lever.co"),
-            ]:
+            hosts = [("api.lever.co", "jobs.lever.co")]
+            if not usa_only:
+                hosts.append(("api.eu.lever.co", "jobs.eu.lever.co"))
+            for region_host, web_host in hosts:
                 api_url = f"https://{region_host}/v0/postings/{slug}?mode=json"
                 board_url = f"https://{web_host}/{slug}"
                 r = session.get(api_url, timeout=12)
@@ -351,18 +712,42 @@ def _verify_single_board_once(
                 if r.status_code == 200:
                     jobs = r.json()
                     if isinstance(jobs, list) and jobs:
-                        return VerifiedBoard(ats, slug, board_url, api_url, len(jobs))
+                        return _maybe_us_board(
+                            ats, slug, board_url, api_url, jobs, usa_only
+                        )
 
         elif ats == "smartrecruiters":
-            api_url = f"https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=1"
             board_url = f"https://jobs.smartrecruiters.com/{slug}"
-            r = session.get(api_url, timeout=12)
-            if r.status_code in (429, 500, 502, 503, 504):
-                r.raise_for_status()
-            if r.status_code == 200:
-                total = r.json().get("totalFound", 0)
-                if total and total > 0:
-                    return VerifiedBoard(ats, slug, board_url, api_url, int(total))
+            if usa_only:
+                # Country-filtered total is the strongest USA signal
+                api_url = (
+                    f"https://api.smartrecruiters.com/v1/companies/{slug}"
+                    f"/postings?country=us&limit=100"
+                )
+                r = session.get(api_url, timeout=12)
+                if r.status_code in (429, 500, 502, 503, 504):
+                    r.raise_for_status()
+                if r.status_code == 200:
+                    data = r.json()
+                    total = int(data.get("totalFound") or 0)
+                    jobs = data.get("content") or []
+                    us_count = count_us_jobs(ats, jobs) if jobs else total
+                    if us_count > 0 or total > 0:
+                        return VerifiedBoard(
+                            ats, slug, board_url, api_url, us_count or total
+                        )
+            else:
+                api_url = (
+                    f"https://api.smartrecruiters.com/v1/companies/{slug}"
+                    f"/postings?limit=1"
+                )
+                r = session.get(api_url, timeout=12)
+                if r.status_code in (429, 500, 502, 503, 504):
+                    r.raise_for_status()
+                if r.status_code == 200:
+                    total = r.json().get("totalFound", 0)
+                    if total and total > 0:
+                        return VerifiedBoard(ats, slug, board_url, api_url, int(total))
 
         elif ats == "workday":
             tenant, wd_instance, site_id = slug.split("|", 2)
@@ -371,28 +756,42 @@ def _verify_single_board_once(
             r = session.post(
                 api_url,
                 headers={"Content-Type": "application/json", "Accept": "application/json"},
-                json={"limit": 1, "offset": 0},
+                json={"limit": 20, "offset": 0},
                 timeout=12,
             )
             if r.status_code in (429, 500, 502, 503, 504):
                 r.raise_for_status()
             if r.status_code == 200:
-                total = r.json().get("total", 0)
-                if total and total > 0:
-                    return VerifiedBoard(ats, slug, board_url, api_url, int(total))
+                data = r.json()
+                jobs = data.get("jobPostings") or []
+                total = int(data.get("total") or 0)
+                if usa_only:
+                    us_count = count_us_jobs(ats, jobs)
+                    if us_count <= 0:
+                        return None
+                    return VerifiedBoard(ats, slug, board_url, api_url, us_count)
+                if total > 0:
+                    return VerifiedBoard(ats, slug, board_url, api_url, total)
 
         elif ats == "bamboohr":
             api_url = f"https://{slug}.bamboohr.com/careers/list"
             board_url = f"https://{slug}.bamboohr.com/careers"
-            r = session.get(api_url, headers={"Accept": "application/json"}, timeout=12)
+            r = session.get(
+                api_url,
+                headers={"Accept": "application/json"},
+                timeout=12,
+                allow_redirects=False,
+            )
             if r.status_code in (429, 500, 502, 503, 504):
                 r.raise_for_status()
+            # Dead/unknown subdomains 302 → www.bamboohr.com (or expired.php)
             if r.status_code == 200 and "json" in r.headers.get("content-type", ""):
                 jobs = r.json().get("result", [])
-                if jobs:
-                    return VerifiedBoard(ats, slug, board_url, api_url, len(jobs))
+                return _maybe_us_board(ats, slug, board_url, api_url, jobs, usa_only)
 
         elif ats == "icims":
+            # iCIMS HTML rarely exposes country in the listing; keep board if
+            # careers subdomain looks active. USA filter is weak here.
             board_url = f"https://{slug}.icims.com/jobs/search"
             api_url = f"https://{slug}.icims.com/jobs/search?ss=1&in_iframe=1"
             r = session.get(api_url, timeout=12)
@@ -405,8 +804,17 @@ def _verify_single_board_once(
                     for a in soup.find_all("a", href=True)
                     if re.search(r"/jobs/\d+/", a["href"])
                 }
-                if job_links:
-                    return VerifiedBoard(ats, slug, board_url, api_url, len(job_links))
+                text = soup.get_text(" ", strip=True)
+                if not job_links:
+                    return None
+                if usa_only and NON_US_LOCATION_RE.search(text) and not US_EXPLICIT_RE.search(text):
+                    return None
+                if usa_only and not US_EXPLICIT_RE.search(text) and not re.search(
+                    r"\b(remote|united states|usa)\b", text, re.IGNORECASE
+                ):
+                    # No clear US signal in listing HTML — skip
+                    return None
+                return VerifiedBoard(ats, slug, board_url, api_url, len(job_links))
 
         elif ats == "join":
             board_url = f"https://join.com/companies/{slug}"
@@ -426,10 +834,12 @@ def _verify_single_board_once(
                     )
                     if isinstance(jobs, dict):
                         jobs = jobs.get("items") or jobs.get("data") or []
-                    if jobs:
-                        return VerifiedBoard(ats, slug, board_url, board_url, len(jobs))
+                    return _maybe_us_board(
+                        ats, slug, board_url, board_url, jobs, usa_only
+                    )
 
         elif ats == "paylocity":
+            # Paylocity recruiting is predominantly US payroll customers
             board_url = f"https://recruiting.paylocity.com/recruiting/jobs/All/{slug}"
             r = session.get(board_url, timeout=12)
             if r.status_code in (429, 500, 502, 503, 504):
@@ -439,8 +849,9 @@ def _verify_single_board_once(
                 if match:
                     page_data = json.loads(match.group(1))
                     jobs = page_data.get("Jobs") or []
-                    if jobs:
-                        return VerifiedBoard(ats, slug, board_url, board_url, len(jobs))
+                    return _maybe_us_board(
+                        ats, slug, board_url, board_url, jobs, usa_only
+                    )
 
     except requests.HTTPError:
         raise  # let per-slug retry handle transient HTTP errors
@@ -454,18 +865,23 @@ def verify_all_boards(
     slugs_by_ats: dict[str, list[str]],
     max_per_ats: int | None = None,
     workers: int = 20,
+    usa_only: bool = True,
 ) -> list[VerifiedBoard]:
     tasks: list[tuple[str, str]] = []
     for ats, slugs in slugs_by_ats.items():
         subset = slugs[:max_per_ats] if max_per_ats else slugs
         tasks.extend((ats, slug) for slug in subset)
 
-    print(f"\nVerifying {len(tasks)} candidate boards across {workers} threads...")
+    scope = "USA-only" if usa_only else "global"
+    print(
+        f"\nVerifying {len(tasks)} candidate boards ({scope}) "
+        f"across {workers} threads..."
+    )
     verified: list[VerifiedBoard] = []
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {
-            pool.submit(verify_single_board, session, ats, slug): (ats, slug)
+            pool.submit(verify_single_board, session, ats, slug, usa_only): (ats, slug)
             for ats, slug in tasks
         }
         for future in as_completed(futures):
@@ -476,80 +892,135 @@ def verify_all_boards(
     return sorted(verified, key=lambda b: (b.ats, -b.open_jobs, b.slug))
 
 
-def slug_filename(slug: str) -> str:
-    """Filesystem-safe `{slug}.json` (Workday pipes, etc.)."""
-    safe = re.sub(r"[^\w.\-]+", "_", slug.strip(), flags=re.UNICODE).strip("._")
-    return f"{safe or 'unknown'}.json"
+def ats_file_path(ats: str) -> Path:
+    """One JSON file per ATS: data/{ats}.json"""
+    return DATA_DIR / f"{ats}.json"
 
 
-def board_file_path(ats: str, slug: str) -> Path:
-    return DATA_DIR / ats / slug_filename(slug)
+def load_ats_boards(ats: str) -> list[dict]:
+    path = ats_file_path(ats)
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return []
+
+    if isinstance(data, list):
+        return [b for b in data if isinstance(b, dict) and b.get("slug")]
+    if isinstance(data, dict):
+        boards = data.get("boards")
+        if isinstance(boards, list):
+            return [b for b in boards if isinstance(b, dict) and b.get("slug")]
+    return []
 
 
 def load_all_boards(ats_filter: list[str] | None = None) -> list[dict]:
-    """Load board records from data/{ats}/{slug}.json."""
-    if not DATA_DIR.exists():
-        return []
-
+    """Load board records from data/{ats}.json files."""
     boards: list[dict] = []
-    ats_dirs = (
-        [DATA_DIR / a for a in ats_filter]
-        if ats_filter
-        else [p for p in DATA_DIR.iterdir() if p.is_dir()]
-    )
-    for ats_dir in ats_dirs:
+    for ats in ats_filter or list(ATS_KEYS):
+        boards.extend(load_ats_boards(ats))
+    return boards
+
+
+def save_boards(
+    boards: list[dict],
+    ats_filter: list[str] | None = None,
+    usa_only: bool = True,
+) -> dict[str, int]:
+    """
+    Write one file per ATS: data/{ats}.json
+    When ats_filter is set, only those ATS files are replaced; others are left alone.
+    """
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    targets = set(ats_filter) if ats_filter else set(ATS_KEYS)
+
+    by_ats: dict[str, list[dict]] = {ats: [] for ats in targets}
+    for board in boards:
+        ats = board.get("ats") or ""
+        if ats in targets and board.get("slug"):
+            by_ats[ats].append(board)
+
+    counts: dict[str, int] = {ats: 0 for ats in ATS_KEYS}
+    generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+    for ats, ats_boards in by_ats.items():
+        ats_boards = sorted(
+            ats_boards,
+            key=lambda b: (-int(b.get("open_jobs") or 0), b.get("slug") or ""),
+        )
+        payload = {
+            "ats": ats,
+            "generated_at_utc": generated_at,
+            "usa_only": usa_only,
+            "count": len(ats_boards),
+            "boards": ats_boards,
+        }
+        ats_file_path(ats).write_text(
+            json.dumps(payload, indent=2) + "\n", encoding="utf-8"
+        )
+        counts[ats] = len(ats_boards)
+
+    return counts
+
+
+def consolidate_slug_dirs_into_ats_files() -> int:
+    """Collapse legacy data/{ats}/{slug}.json dirs into data/{ats}.json."""
+    if not DATA_DIR.exists():
+        return 0
+
+    moved = 0
+    for ats in ATS_KEYS:
+        ats_dir = DATA_DIR / ats
         if not ats_dir.is_dir():
             continue
+
+        boards: list[dict] = []
         for path in ats_dir.glob("*.json"):
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
             except (json.JSONDecodeError, OSError):
                 continue
             if isinstance(data, dict) and data.get("slug"):
+                data.setdefault("ats", ats)
                 boards.append(data)
-    return boards
 
+        if boards:
+            save_boards(boards, ats_filter=[ats])
+            moved += len(boards)
+            print(f"  Consolidated {len(boards)} boards → {ats_file_path(ats).name}")
 
-def clear_ats_dir(ats: str) -> None:
-    ats_dir = DATA_DIR / ats
-    if not ats_dir.exists():
-        return
-    for path in ats_dir.glob("*.json"):
-        path.unlink(missing_ok=True)
+        # Remove per-slug directory
+        for path in ats_dir.glob("*.json"):
+            path.unlink(missing_ok=True)
+        try:
+            ats_dir.rmdir()
+        except OSError:
+            pass
 
-
-def save_boards(boards: list[dict], ats_filter: list[str] | None = None) -> dict[str, int]:
-    """
-    Write each board to data/{ats}/{slug}.json.
-    When ats_filter is set, only those ATS folders are replaced; others are left alone.
-    """
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    targets = set(ats_filter) if ats_filter else set(ATS_KEYS)
-
-    for ats in targets:
-        clear_ats_dir(ats)
-        (DATA_DIR / ats).mkdir(parents=True, exist_ok=True)
-
-    counts: dict[str, int] = {ats: 0 for ats in ATS_KEYS}
-    for board in boards:
-        ats = board.get("ats") or ""
-        slug = board.get("slug") or ""
-        if ats not in targets or not slug:
-            continue
-        path = board_file_path(ats, slug)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(board, indent=2) + "\n", encoding="utf-8")
-        counts[ats] = counts.get(ats, 0) + 1
-
-    return counts
+    return moved
 
 
 def migrate_legacy_slugs_file() -> int:
-    """One-time split of root ats_slugs.json into data/{ats}/{slug}.json."""
-    if not LEGACY_SLUGS_FILE.exists():
+    """One-time split of root ats_slugs.json into data/{ats}.json."""
+    # Prefer .bak if original already renamed
+    sources = [LEGACY_SLUGS_FILE, LEGACY_SLUGS_FILE.with_suffix(".json.bak")]
+    source = next((p for p in sources if p.exists()), None)
+    if source is None:
         return 0
+
+    # Skip if we already have per-ATS files and no monolithic left to import
+    if source.suffix == ".bak" and any(ats_file_path(a).exists() for a in ATS_KEYS):
+        return 0
+    if source.name.endswith(".bak") and all(
+        not (DATA_DIR / a).is_dir() for a in ATS_KEYS
+    ):
+        # Already consolidated; don't re-import bak unless no ats files exist
+        if any(ats_file_path(a).exists() for a in ATS_KEYS):
+            return 0
+
     try:
-        payload = json.loads(LEGACY_SLUGS_FILE.read_text(encoding="utf-8"))
+        payload = json.loads(source.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return 0
 
@@ -557,11 +1028,12 @@ def migrate_legacy_slugs_file() -> int:
     if not boards:
         return 0
 
-    print(f"Migrating {len(boards)} boards from {LEGACY_SLUGS_FILE.name} → {DATA_DIR}/")
+    print(f"Migrating {len(boards)} boards from {source.name} → data/{{ats}}.json")
     save_boards(boards, ats_filter=None)
-    legacy_bak = LEGACY_SLUGS_FILE.with_suffix(".json.bak")
-    LEGACY_SLUGS_FILE.rename(legacy_bak)
-    print(f"  Moved legacy file to {legacy_bak.name}")
+    if source == LEGACY_SLUGS_FILE:
+        legacy_bak = LEGACY_SLUGS_FILE.with_suffix(".json.bak")
+        LEGACY_SLUGS_FILE.rename(legacy_bak)
+        print(f"  Moved legacy file to {legacy_bak.name}")
     return len(boards)
 
 
@@ -588,52 +1060,65 @@ def main():
     parser.add_argument(
         "--migrate-only",
         action="store_true",
-        help="Only split existing ats_slugs.json into data/{ats}/{slug}.json, then exit",
+        help="Only consolidate existing slug data into data/{ats}.json, then exit",
+    )
+    parser.add_argument(
+        "--include-global",
+        action="store_true",
+        help="Disable USA-only filtering (keep non-US boards too)",
     )
     args = parser.parse_args()
 
+    consolidated = consolidate_slug_dirs_into_ats_files()
     migrated = migrate_legacy_slugs_file()
     if args.migrate_only:
-        if not migrated:
-            # Still useful if data/ already exists
-            existing = load_all_boards()
-            print(f"Nothing to migrate. data/ already has {len(existing)} board files.")
+        total = len(load_all_boards())
+        print(
+            f"Done. Consolidated {consolidated} per-slug files, "
+            f"migrated {migrated} from legacy. data/ has {total} boards."
+        )
         return
 
     ats_filter = args.ats  # None = all
     max_pages = args.max_pages if args.max_pages is not None else MAX_CDX_PAGES_PER_PATTERN
+    usa_only = USA_ONLY and not args.include_global
 
     if ats_filter:
         print(f"Discovering only: {', '.join(ats_filter)}")
     else:
         print(f"Discovering all ATS: {', '.join(ATS_KEYS)}")
+    print(f"Region filter: {'USA only' if usa_only else 'global (no country filter)'}")
 
     session = build_session()
-    cdx_api = get_latest_cdx_endpoint(session)
+    collection = get_latest_cdx_collection(session)
+    cdx_api = collection["cdx-api"]
+    from_ts = _cdx_from_timestamp(collection)
 
     raw_slugs = harvest_all_slugs(
         session,
         cdx_api,
         max_pages_per_pattern=max_pages,
         ats_filter=ats_filter,
+        from_ts=from_ts,
+        usa_only=usa_only,
     )
 
     print("\nHarvest summary:")
     for ats, slugs in raw_slugs.items():
         print(f"  - {ats}: {len(slugs)} unique board identifiers")
 
-    verified_boards = verify_all_boards(session, raw_slugs, max_per_ats=None, workers=20)
+    verified_boards = verify_all_boards(
+        session, raw_slugs, max_per_ats=None, workers=20, usa_only=usa_only
+    )
     new_boards = [asdict(b) for b in verified_boards]
 
-    counts = save_boards(new_boards, ats_filter=ats_filter)
-    total_on_disk = len(load_all_boards())
+    counts = save_boards(new_boards, ats_filter=ats_filter, usa_only=usa_only)
 
-    print(f"\nSaved board files under {DATA_DIR}/ (one {{slug}}.json per board):")
+    print(f"\nSaved one JSON per ATS under {DATA_DIR}/:")
     for ats in ATS_KEYS:
         if ats_filter and ats not in ats_filter:
             continue
-        print(f"  - {ats}: {counts.get(ats, 0)} → {DATA_DIR / ats}/")
-    print(f"  Total board files on disk: {total_on_disk}")
+        print(f"  - {ats_file_path(ats).name}: {counts.get(ats, 0)} boards")
 
 
 if __name__ == "__main__":

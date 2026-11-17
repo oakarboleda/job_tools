@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import requests
+from bs4 import BeautifulSoup
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -643,25 +644,35 @@ def _priority_sort_key(job: JobPost) -> tuple[int, str]:
 
 
 def _load_boards() -> list[dict]:
-    """Load boards from data/{ats}/{slug}.json (falls back to legacy ats_slugs.json)."""
+    """Load boards from data/{ats}.json (falls back to legacy ats_slugs.json)."""
     boards: list[dict] = []
     if DATA_DIR.is_dir():
-        for path in sorted(DATA_DIR.glob("*/*.json")):
+        for path in sorted(DATA_DIR.glob("*.json")):
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
             except (json.JSONDecodeError, OSError):
                 continue
-            if isinstance(data, dict) and data.get("slug") and data.get("ats"):
-                boards.append(data)
+            if isinstance(data, dict) and isinstance(data.get("boards"), list):
+                ats_name = data.get("ats") or path.stem
+                for b in data["boards"]:
+                    if isinstance(b, dict) and b.get("slug"):
+                        b.setdefault("ats", ats_name)
+                        boards.append(b)
+            elif isinstance(data, list):
+                for b in data:
+                    if isinstance(b, dict) and b.get("slug"):
+                        boards.append(b)
         if boards:
             return boards
 
-    if LEGACY_SLUGS_FILE.exists():
+    for legacy in (LEGACY_SLUGS_FILE, LEGACY_SLUGS_FILE.with_suffix(".json.bak")):
+        if not legacy.exists():
+            continue
         try:
-            payload = json.loads(LEGACY_SLUGS_FILE.read_text(encoding="utf-8"))
+            payload = json.loads(legacy.read_text(encoding="utf-8"))
             return list(payload.get("boards") or [])
         except (json.JSONDecodeError, OSError):
-            return []
+            continue
     return []
 
 
