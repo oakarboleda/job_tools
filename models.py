@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
@@ -54,6 +55,14 @@ def normalize_date(value: str | int | float | None) -> str:
         if cleaned.upper().endswith(suffix):
             cleaned = cleaned[: -len(suffix)].strip()
             break
+
+    try:
+        dt = parsedate_to_datetime(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).strftime(DATE_FMT)
+    except Exception:
+        pass
 
     candidates = [cleaned]
     # fromisoformat wants "T" between date and time for some variants
