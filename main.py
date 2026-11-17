@@ -84,7 +84,7 @@ def main():
     for mod in api_sources:
         print(f"[API] Running {mod.SOURCE_NAME}...")
         try:
-            items = mod.fetch(sink.existing_urls)
+            items = mod.fetch(sink.urls_for(mod.SOURCE_NAME))
             print(f"  + {len(items)} candidate jobs")
             collected.extend(items)
         except Exception as e:
@@ -105,7 +105,9 @@ def main():
                     for mod in auth_browser_sources:
                         print(f"[AUTH-WEB] Running {mod.SOURCE_NAME}...")
                         try:
-                            items = mod.fetch(sink.existing_urls, context=auth_context)
+                            items = mod.fetch(
+                                sink.urls_for(mod.SOURCE_NAME), context=auth_context
+                            )
                             print(f"  + {len(items)} candidate jobs")
                             collected.extend(items)
                         except Exception as e:
@@ -120,7 +122,9 @@ def main():
                     for mod in public_browser_sources:
                         print(f"[WEB] Running {mod.SOURCE_NAME}...")
                         try:
-                            items = mod.fetch(sink.existing_urls, context=public_context)
+                            items = mod.fetch(
+                                sink.urls_for(mod.SOURCE_NAME), context=public_context
+                            )
                             print(f"  + {len(items)} candidate jobs")
                             collected.extend(items)
                         except Exception as e:
@@ -129,7 +133,7 @@ def main():
                     public_context.close()
                     browser.close()
 
-    # 3. Deduplicate and batch-append to Google Sheets
+    # 3. Deduplicate per tab and append only net-new rows (never overwrite prior searches)
     added = sink.append_jobs(collected)
     print(f"\nFinished. Appended {added} net-new jobs to Google Sheets.")
 
