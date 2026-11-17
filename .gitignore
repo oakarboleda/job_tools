@@ -3,7 +3,8 @@ credentials.json
 authorized_user.json
 .env
 
-.idea/
+# IDEA folder
+*.idea/
 
 # Playwright persistent session cookies
 .pw_profile/
