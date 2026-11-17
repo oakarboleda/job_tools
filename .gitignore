@@ -3,8 +3,9 @@ credentials.json
 authorized_user.json
 .env
 
-# IDEA folder
-*.idea/
+# JetBrains IDE
+.idea/
+
 
 # Playwright persistent session cookies
 .pw_profile/
