@@ -1,0 +1,410 @@
+{
+  "generated_at_utc": "2026-11-17 03:00:24",
+  "source": "/Users/oakarboleda/Sites/Python/Job Scraper/data/ashby.json",
+  "boards_scanned": 697,
+  "boards_with_matches": 12,
+  "matching_jobs": 23,
+  "filters": {
+    "remote_only": true,
+    "max_post_age_days": 3,
+    "role": "software/full-stack/backend/frontend/platform engineer (excl. intern/manager/qa/\u2026)"
+  },
+  "boards": [
+    {
+      "ats": "ashby",
+      "slug": "clera",
+      "board_url": "https://jobs.ashbyhq.com/clera",
+      "api_url": "https://api.ashbyhq.com/posting-api/job-board/clera",
+      "open_jobs_listed": 274,
+      "matching_jobs": 5,
+      "jobs": [
+        {
+          "title": "Founding Forward Deployed Engineer",
+          "url": "https://jobs.ashbyhq.com/Clera/77bc1000-c7d9-4ebc-9047-f458e0d532ca",
+          "location": "New York",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-14T17:05:59.399+00:00",
+          "compensation": "",
+          "external_id": "ashby:77bc1000-c7d9-4ebc-9047-f458e0d532ca",
+          "company": "clera"
+        },
+        {
+          "title": "Product Engineer, Consumer",
+          "url": "https://jobs.ashbyhq.com/Clera/84eaffe8-66e5-4c26-99c8-dcd2f72b7a84",
+          "location": "Palo Alto",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-14T17:19:04.480+00:00",
+          "compensation": "",
+          "external_id": "ashby:84eaffe8-66e5-4c26-99c8-dcd2f72b7a84",
+          "company": "clera"
+        },
+        {
+          "title": "Product Engineer",
+          "url": "https://jobs.ashbyhq.com/Clera/8a733d9f-0f5c-4c6b-a5ec-e8791275acd3",
+          "location": "remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-15T17:25:07.171+00:00",
+          "compensation": "",
+          "external_id": "ashby:8a733d9f-0f5c-4c6b-a5ec-e8791275acd3",
+          "company": "clera"
+        },
+        {
+          "title": "Founding Harness Engineer",
+          "url": "https://jobs.ashbyhq.com/Clera/9861056a-ebe8-470f-9457-4577a20145d9",
+          "location": "remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T17:08:21.799+00:00",
+          "compensation": "",
+          "external_id": "ashby:9861056a-ebe8-470f-9457-4577a20145d9",
+          "company": "clera"
+        },
+        {
+          "title": "Founding Full-Stack Engineer",
+          "url": "https://jobs.ashbyhq.com/Clera/ea5b2346-51f4-4fd9-800b-5cda50702070",
+          "location": "New York",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-17T01:02:00.244+00:00",
+          "compensation": "",
+          "external_id": "ashby:ea5b2346-51f4-4fd9-800b-5cda50702070",
+          "company": "clera"
+        }
+      ]
+    },
+    {
+      "ats": "ashby",
+      "slug": "AeroVect",
+      "board_url": "https://jobs.ashbyhq.com/AeroVect",
+      "api_url": "https://api.ashbyhq.com/posting-api/job-board/AeroVect",
+      "open_jobs_listed": 45,
+      "matching_jobs": 3,
+      "jobs": [
+        {
+          "title": "Software Engineer, Simulation",
+          "url": "https://jobs.ashbyhq.com/AeroVect/9aa029df-2e64-42a4-8822-a7d0bb766c10",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T16:29:27.658+00:00",
+          "compensation": "",
+          "external_id": "ashby:9aa029df-2e64-42a4-8822-a7d0bb766c10",
+          "company": "AeroVect"
+        },
+        {
+          "title": "Senior Software Engineer, Motion Planning",
+          "url": "https://jobs.ashbyhq.com/AeroVect/85f76a52-86de-43d3-bc0d-db4bf225bb33",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T16:24:26.140+00:00",
+          "compensation": "",
+          "external_id": "ashby:85f76a52-86de-43d3-bc0d-db4bf225bb33",
+          "company": "AeroVect"
+        },
+        {
+          "title": "Senior Backend Engineer ",
+          "url": "https://jobs.ashbyhq.com/AeroVect/c8437753-a85c-45c8-973c-8e7f1897423f",
+          "location": "Boston - Remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T11:07:30.791+00:00",
+          "compensation": "",
+          "external_id": "ashby:c8437753-a85c-45c8-973c-8e7f1897423f",
+          "company": "AeroVect"
+        }
+      ]
+    },
+    {
+      "ats": "ashby",
+      "slug": "airwallex",
+      "board_url": "https://jobs.ashbyhq.com/airwallex",
+      "api_url": "https://api.ashbyhq.com/posting-api/job-board/airwallex",
+      "open_jobs_listed": 486,
+      "matching_jobs": 3,
+      "jobs": [
+        {
+          "title": "Data Platform Principal Architect, Seattle/San Francisco",
+          "url": "https://jobs.ashbyhq.com/airwallex/eb6603a0-87a5-4847-bbc7-b17d7897f9ad",
+          "location": "US - Seattle",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T01:24:44.523+00:00",
+          "compensation": "",
+          "external_id": "ashby:eb6603a0-87a5-4847-bbc7-b17d7897f9ad",
+          "company": "airwallex"
+        },
+        {
+          "title": "Senior Software Engineer, Data Platform & AI Enablement",
+          "url": "https://jobs.ashbyhq.com/airwallex/664bb020-bdda-4004-8e6e-b7d504123f9b",
+          "location": "US - Seattle",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-15T06:49:48.727+00:00",
+          "compensation": "",
+          "external_id": "ashby:664bb020-bdda-4004-8e6e-b7d504123f9b",
+          "company": "airwallex"
+        },
+        {
+          "title": "Staff Data Platform Engineer, Knowledge Platform",
+          "url": "https://jobs.ashbyhq.com/airwallex/9ef670e4-5767-42d0-91d1-6addace2cb67",
+          "location": "US - Seattle",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T02:38:52.604+00:00",
+          "compensation": "",
+          "external_id": "ashby:9ef670e4-5767-42d0-91d1-6addace2cb67",
+          "company": "airwallex"
+        }
+      ]
+    },
+    {
+      "ats": "ashby",
+      "slug": "bjakcareer",
+      "board_url": "https://jobs.ashbyhq.com/bjakcareer",
+      "api_url": "https://api.ashbyhq.com/posting-api/job-board/bjakcareer",
+      "open_jobs_listed": 3156,
+      "matching_jobs": 3,
+      "jobs": [
+        {
+          "title": "Staff Software Engineer",
+          "url": "https://jobs.ashbyhq.com/bjakcareer/dd2bd1b2-bc4a-4b88-af38-1ed5205c8e90",
+          "location": "United States",
+          "work_arrangement": "Remote",
+          "department": "Doit",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T09:03:25.977+00:00",
+          "compensation": "",
+          "external_id": "ashby:dd2bd1b2-bc4a-4b88-af38-1ed5205c8e90",
+          "company": "bjakcareer"
+        },
+        {
+          "title": "Lead Software Engineer",
+          "url": "https://jobs.ashbyhq.com/bjakcareer/d35e86c3-1948-49e0-9e1f-efd839cd06b7",
+          "location": "United States",
+          "work_arrangement": "Remote",
+          "department": "Doit",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T09:02:21.283+00:00",
+          "compensation": "",
+          "external_id": "ashby:d35e86c3-1948-49e0-9e1f-efd839cd06b7",
+          "company": "bjakcareer"
+        },
+        {
+          "title": "Principal Software Engineer",
+          "url": "https://jobs.ashbyhq.com/bjakcareer/749db450-9a51-432e-a9e2-7b5b842dfcc3",
+          "location": "United States",
+          "work_arrangement": "Remote",
+          "department": "Doit",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T09:00:49.743+00:00",
+          "compensation": "",
+          "external_id": "ashby:749db450-9a51-432e-a9e2-7b5b842dfcc3",
+          "company": "bjakcareer"
+        }
+      ]
+    },
+    {
+      "ats": "ashby",
+      "slug": "perplexity",
+      "board_url": "https://jobs.ashbyhq.com/perplexity",
+      "api_url": "https://api.ashbyhq.com/posting-api/job-board/perplexity",
+      "open_jobs_listed": 147,
+      "matching_jobs": 2,
+      "jobs": [
+        {
+          "title": "Member of Technical Staff (Enterprise Security Engineer)",
+          "url": "https://jobs.ashbyhq.com/Perplexity/4c316774-abea-47d9-b681-5fdc005e4229",
+          "location": "San Francisco",
+          "work_arrangement": "Remote",
+          "department": "Security",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T10:55:20.253+00:00",
+          "compensation": "",
+          "external_id": "ashby:4c316774-abea-47d9-b681-5fdc005e4229",
+          "company": "perplexity"
+        },
+        {
+          "title": "Member of Technical Staff (Cybersecurity Solutions Architect)",
+          "url": "https://jobs.ashbyhq.com/Perplexity/5149f625-1c76-4ca1-b076-7b81ed23c758",
+          "location": "San Francisco",
+          "work_arrangement": "Remote",
+          "department": "Security",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T10:25:40.822+00:00",
+          "compensation": "",
+          "external_id": "ashby:5149f625-1c76-4ca1-b076-7b81ed23c758",
+          "company": "perplexity"
+        }
+      ]
+    },
+    {
+      "ats": "ashby",
+      "slug": "headway",
+      "board_url": "https://jobs.ashbyhq.com/headway",
+      "api_url": "https://api.ashbyhq.com/posting-api/job-board/headway",
+      "open_jobs_listed": 95,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Software Engineer, Agentic Engineering",
+          "url": "https://jobs.ashbyhq.com/headway/6a93f139-1423-48ea-b74d-122b17ee3dd1",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "All Cost Centers",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T15:15:14.126+00:00",
+          "compensation": "",
+          "external_id": "ashby:6a93f139-1423-48ea-b74d-122b17ee3dd1",
+          "company": "headway"
+        }
+      ]
+    },
+    {
+      "ats": "ashby",
+      "slug": "imprint",
+      "board_url": "https://jobs.ashbyhq.com/imprint",
+      "api_url": "https://api.ashbyhq.com/posting-api/job-board/imprint",
+      "open_jobs_listed": 19,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Software Engineer, Backend ",
+          "url": "https://jobs.ashbyhq.com/imprint/0e6955fb-133f-4d72-a53d-f926e99b531e",
+          "location": "New York City",
+          "work_arrangement": "Remote",
+          "department": "Technology",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T22:33:50.239+00:00",
+          "compensation": "",
+          "external_id": "ashby:0e6955fb-133f-4d72-a53d-f926e99b531e",
+          "company": "imprint"
+        }
+      ]
+    },
+    {
+      "ats": "ashby",
+      "slug": "inductive-automation-llc",
+      "board_url": "https://jobs.ashbyhq.com/inductive-automation-llc",
+      "api_url": "https://api.ashbyhq.com/posting-api/job-board/inductive-automation-llc",
+      "open_jobs_listed": 12,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Software Engineer I (Java Security)",
+          "url": "https://jobs.ashbyhq.com/inductive-automation-llc/04db2aa7-6af8-4d99-abf5-c94adb911961",
+          "location": "United States - Remote",
+          "work_arrangement": "Remote",
+          "department": "Software Engineering",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T22:49:47.172+00:00",
+          "compensation": "",
+          "external_id": "ashby:04db2aa7-6af8-4d99-abf5-c94adb911961",
+          "company": "inductive-automation-llc"
+        }
+      ]
+    },
+    {
+      "ats": "ashby",
+      "slug": "lambda",
+      "board_url": "https://jobs.ashbyhq.com/lambda",
+      "api_url": "https://api.ashbyhq.com/posting-api/job-board/lambda",
+      "open_jobs_listed": 97,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Software Engineer - Data Center Tooling",
+          "url": "https://jobs.ashbyhq.com/Lambda/08addfcf-1466-4bea-a72e-07fb5b29fb97",
+          "location": "San Francisco Office (Fremont St)",
+          "work_arrangement": "Remote",
+          "department": "Data Center Business",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-14T18:24:50.172+00:00",
+          "compensation": "",
+          "external_id": "ashby:08addfcf-1466-4bea-a72e-07fb5b29fb97",
+          "company": "lambda"
+        }
+      ]
+    },
+    {
+      "ats": "ashby",
+      "slug": "netgear",
+      "board_url": "https://jobs.ashbyhq.com/netgear",
+      "api_url": "https://api.ashbyhq.com/posting-api/job-board/netgear",
+      "open_jobs_listed": 50,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Systems Engineer",
+          "url": "https://jobs.ashbyhq.com/netgear/40b27ccb-f37e-4499-a536-58d69819e35c",
+          "location": "US Remote",
+          "work_arrangement": "Remote",
+          "department": "Enterprise",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T17:09:36.655+00:00",
+          "compensation": "",
+          "external_id": "ashby:40b27ccb-f37e-4499-a536-58d69819e35c",
+          "company": "netgear"
+        }
+      ]
+    },
+    {
+      "ats": "ashby",
+      "slug": "openai",
+      "board_url": "https://jobs.ashbyhq.com/openai",
+      "api_url": "https://api.ashbyhq.com/posting-api/job-board/openai",
+      "open_jobs_listed": 835,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Full Stack Software Engineer, Travel",
+          "url": "https://jobs.ashbyhq.com/openai/2320fe69-df26-4d1d-ada6-d1a46c0e68a1",
+          "location": "San Francisco",
+          "work_arrangement": "Remote",
+          "department": "Applied AI",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-15T21:10:17.443+00:00",
+          "compensation": "",
+          "external_id": "ashby:2320fe69-df26-4d1d-ada6-d1a46c0e68a1",
+          "company": "openai"
+        }
+      ]
+    },
+    {
+      "ats": "ashby",
+      "slug": "plaid",
+      "board_url": "https://jobs.ashbyhq.com/plaid",
+      "api_url": "https://api.ashbyhq.com/posting-api/job-board/plaid",
+      "open_jobs_listed": 140,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Staff Software Engineer - Device Fingerprinting",
+          "url": "https://jobs.ashbyhq.com/plaid/8315280a-2498-4b41-9b98-621a61c1f4dc",
+          "location": "San Francisco HQ",
+          "work_arrangement": "Remote",
+          "department": "All Departments",
+          "employment_type": "FullTime",
+          "posted_at": "2026-11-16T20:00:15.234+00:00",
+          "compensation": "",
+          "external_id": "ashby:8315280a-2498-4b41-9b98-621a61c1f4dc",
+          "company": "plaid"
+        }
+      ]
+    }
+  ]
+}

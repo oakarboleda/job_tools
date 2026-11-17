@@ -1,0 +1,64 @@
+{
+  "ats": "greenhouse",
+  "generated_at_utc": "2026-11-17 03:19:49",
+  "usa_only": true,
+  "count": 8,
+  "boards": [
+    {
+      "ats": "greenhouse",
+      "slug": "anthropic",
+      "board_url": "https://boards.greenhouse.io/anthropic",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/anthropic/jobs",
+      "open_jobs": 519
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "stripe",
+      "board_url": "https://boards.greenhouse.io/stripe",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/stripe/jobs",
+      "open_jobs": 312
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "datadog",
+      "board_url": "https://boards.greenhouse.io/datadog",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/datadog/jobs",
+      "open_jobs": 209
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "gitlab",
+      "board_url": "https://boards.greenhouse.io/gitlab",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/gitlab/jobs",
+      "open_jobs": 132
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "airbnb",
+      "board_url": "https://boards.greenhouse.io/airbnb",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/airbnb/jobs",
+      "open_jobs": 96
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "figma",
+      "board_url": "https://boards.greenhouse.io/figma",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/figma/jobs",
+      "open_jobs": 93
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "cloudflare",
+      "board_url": "https://boards.greenhouse.io/cloudflare",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/cloudflare/jobs",
+      "open_jobs": 60
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "discord",
+      "board_url": "https://boards.greenhouse.io/discord",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/discord/jobs",
+      "open_jobs": 25
+    }
+  ]
+}

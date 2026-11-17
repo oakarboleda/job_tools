@@ -1,0 +1,13 @@
+{
+  "generated_at_utc": "2026-11-17 03:01:55",
+  "source": "/Users/oakarboleda/Sites/Python/Job Scraper/data/workday.json",
+  "boards_scanned": 78,
+  "boards_with_matches": 0,
+  "matching_jobs": 0,
+  "filters": {
+    "remote_only": true,
+    "max_post_age_days": 3,
+    "role": "software/full-stack/backend/frontend/platform engineer (excl. intern/manager/qa/\u2026)"
+  },
+  "boards": []
+}

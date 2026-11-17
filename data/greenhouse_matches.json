@@ -1,0 +1,58 @@
+{
+  "generated_at_utc": "2026-11-17 03:19:49",
+  "source": "/Users/oakarboleda/Sites/Python/Job Scraper/data/greenhouse.json",
+  "boards_scanned": 8,
+  "boards_with_matches": 2,
+  "matching_jobs": 2,
+  "filters": {
+    "remote_only": true,
+    "max_post_age_days": 3,
+    "role": "software/full-stack/backend/frontend/platform engineer (excl. intern/manager/qa/\u2026)"
+  },
+  "boards": [
+    {
+      "ats": "greenhouse",
+      "slug": "airbnb",
+      "board_url": "https://boards.greenhouse.io/airbnb",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/airbnb/jobs",
+      "open_jobs_listed": 96,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Software Engineer Guest & Host",
+          "url": "https://careers.airbnb.com/positions/8393912?gh_jid=8393912",
+          "location": "Remote, USA ",
+          "work_arrangement": "Remote",
+          "department": "Software Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T17:07:16-05:00",
+          "compensation": "",
+          "external_id": "gh:8393912",
+          "company": "airbnb"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "anthropic",
+      "board_url": "https://boards.greenhouse.io/anthropic",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/anthropic/jobs",
+      "open_jobs_listed": 519,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Software Engineer, Datacenter Server Lifecycle",
+          "url": "https://job-boards.greenhouse.io/anthropic/jobs/5484171008",
+          "location": "Remote-Friendly, United States",
+          "work_arrangement": "Remote",
+          "department": "Software Engineering - Infrastructure",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:53:14-05:00",
+          "compensation": "",
+          "external_id": "gh:5484171008",
+          "company": "anthropic"
+        }
+      ]
+    }
+  ]
+}
