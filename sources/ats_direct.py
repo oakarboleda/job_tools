@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import requests
 from bs4 import BeautifulSoup
@@ -11,6 +12,13 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from models import JobPost
+
+# iCIMS job URLs in sitemap.xml:
+#   https://careers-{slug}.icims.com/jobs/9620/financial-service-representative/job
+ICIMS_JOB_URL_RE = re.compile(
+    r"^https?://(?P<host>[^/]+)/jobs/(?P<id>\d+)(?:/(?P<path>[^/]+))?/job/?$",
+    re.IGNORECASE,
+)
 
 SOURCE_NAME = "ATS Direct (Ashby/GH/Lever/SR/Workday)"
 REQUIRES_BROWSER = False
@@ -121,8 +129,9 @@ def _is_us_eligible(location: str, country_code: str = "", is_remote: bool | Non
     if US_EXPLICIT_RE.search(loc):
         return True
 
-    # Allow unqualified "Remote" / "Remote - Anywhere" (already cleared NON_US_LOCATION_RE above)
-    if work_mode == "Remote" and (not loc or re.fullmatch(r"(fully\s+)?remote(\s*[-–—(/]\s*(anywhere|global|worldwide|flexible))?\)?", loc, re.IGNORECASE)):
+    # Remote / Distributed with no non-US markers (already cleared NON_US_LOCATION_RE above).
+    # Greenhouse often uses bare "Distributed" / "Hybrid; Distributed" with no country.
+    if work_mode == "Remote":
         return True
 
     return False
@@ -211,8 +220,15 @@ def _fetch_ashby_board(session: requests.Session, board: dict, seen_urls: set[st
 
 
 def _fetch_greenhouse_board(session: requests.Session, board: dict, seen_urls: set[str], cutoff: datetime) -> list[JobPost]:
+    """Fetch all jobs for a Greenhouse board token via the public boards API."""
     slug = board["slug"]
-    r = session.get(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true", timeout=15)
+    # content=true includes HTML description; list fields work without it too
+    api_url = board.get("api_url") or f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs"
+    if "content=" not in api_url:
+        sep = "&" if "?" in api_url else "?"
+        api_url = f"{api_url}{sep}content=true"
+
+    r = session.get(api_url, timeout=30)
     if r.status_code != 200:
         return []
 
@@ -223,13 +239,16 @@ def _fetch_greenhouse_board(session: requests.Session, board: dict, seen_urls: s
         updated = j.get("updated_at") or ""
         loc_obj = j.get("location") or {}
         location = loc_obj.get("name", "") if isinstance(loc_obj, dict) else str(loc_obj)
+        is_remote = bool(
+            re.search(r"\b(remote|distributed|anywhere)\b", location, re.IGNORECASE)
+        ) or None
 
         if (
             not url
             or url in seen_urls
             or not _matches_role_filter(title)
             or not _is_recent(updated, cutoff)
-            or not _is_us_eligible(location)
+            or not _is_us_eligible(location, is_remote=is_remote)
         ):
             continue
 
@@ -242,7 +261,7 @@ def _fetch_greenhouse_board(session: requests.Session, board: dict, seen_urls: s
                 company=slug,
                 url=url,
                 location=location,
-                work_arrangement=_infer_work_mode(location),
+                work_arrangement=_infer_work_mode(location, is_remote),
                 posted_at=_format_iso(updated),
                 tags=", ".join(filter(None, depts)),
                 description=j.get("content") or "",
@@ -463,52 +482,145 @@ def _fetch_bamboohr_board(session: requests.Session, board: dict, seen_urls: set
     return posts
 
 
+def _icims_title_from_path(path_slug: str) -> str:
+    text = unquote(path_slug or "")
+    text = text.replace("---", " - ").replace("--", " - ").replace("-", " ")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _icims_location_from_path(path_slug: str) -> str:
+    """Best-effort location from URL slug; sitemap has no dedicated location field."""
+    text = unquote(path_slug or "")
+    for inner in reversed(re.findall(r"\(([^)]+)\)", text)):
+        cand = re.sub(r"\s+", " ", inner.replace("-", " ")).strip()
+        if not cand:
+            continue
+        if "," in cand or re.search(r"\b[A-Za-z]{2}\b", cand) or re.search(
+            r"\bremote\b", cand, re.IGNORECASE
+        ):
+            # Prefer parentheticals that look like places, not "(flat rate)"
+            if re.search(r"\b(flat\s*rate|hourly|prn|full\s*time|part\s*time)\b", cand, re.I):
+                continue
+            return cand
+    if re.search(r"(^|[-_/])remote([-_/]|$)", text, re.IGNORECASE):
+        return "Remote"
+    return ""
+
+
+def parse_icims_sitemap(xml_text: str) -> list[dict[str, str]]:
+    """
+    Parse iCIMS sitemap.xml into job dicts: id, title, url, lastmod, location.
+    Title comes from the URL path; location is only present when encoded in the slug.
+    """
+    jobs: list[dict[str, str]] = []
+    seen: set[str] = set()
+    # Pair <loc> with optional following <lastmod> inside the same <url> block
+    for block in re.findall(r"<url>(.*?)</url>", xml_text, flags=re.IGNORECASE | re.DOTALL):
+        loc_m = re.search(r"<loc>\s*([^<]+?)\s*</loc>", block, flags=re.IGNORECASE)
+        if not loc_m:
+            continue
+        url = loc_m.group(1).strip()
+        m = ICIMS_JOB_URL_RE.match(url)
+        if not m:
+            continue
+        job_id = m.group("id")
+        if job_id in seen:
+            continue
+        seen.add(job_id)
+        path_slug = m.group("path") or ""
+        lastmod_m = re.search(r"<lastmod>\s*([^<]+?)\s*</lastmod>", block, flags=re.IGNORECASE)
+        jobs.append(
+            {
+                "id": job_id,
+                "title": _icims_title_from_path(path_slug) or f"Job {job_id}",
+                "url": url.split("?")[0],
+                "lastmod": (lastmod_m.group(1).strip() if lastmod_m else ""),
+                "location": _icims_location_from_path(path_slug),
+            }
+        )
+    return jobs
+
+
+def load_icims_sitemap(session: requests.Session, slug: str) -> list[dict[str, str]]:
+    """
+    Fetch https://{slug}.icims.com/sitemap.xml (slug is usually careers-acme or jobs-acme).
+    If slug has no careers-/jobs- prefix, try careers-{slug} then jobs-{slug}.
+    """
+    candidates = [slug]
+    if not re.match(r"^(careers|jobs)-", slug, re.IGNORECASE):
+        candidates = [f"careers-{slug}", f"jobs-{slug}", slug]
+
+    for host_slug in candidates:
+        sitemap_url = f"https://{host_slug}.icims.com/sitemap.xml"
+        try:
+            r = session.get(sitemap_url, timeout=20, allow_redirects=True)
+        except requests.RequestException:
+            continue
+        if r.status_code != 200:
+            continue
+        ct = (r.headers.get("content-type") or "").lower()
+        body = r.text or ""
+        if "xml" not in ct and "<urlset" not in body[:1000] and "<sitemapindex" not in body[:1000]:
+            continue
+        # Nested sitemap index — follow child sitemaps once
+        if "<sitemapindex" in body[:2000].lower():
+            child_jobs: list[dict[str, str]] = []
+            for child in re.findall(r"<loc>\s*([^<]+?)\s*</loc>", body, flags=re.I):
+                child = child.strip()
+                if not child:
+                    continue
+                try:
+                    cr = session.get(child, timeout=20)
+                except requests.RequestException:
+                    continue
+                if cr.status_code == 200:
+                    child_jobs.extend(parse_icims_sitemap(cr.text))
+            return child_jobs
+        return parse_icims_sitemap(body)
+    return []
+
+
 def _fetch_icims_board(session: requests.Session, board: dict, seen_urls: set[str], cutoff: datetime) -> list[JobPost]:
+    """
+    https://{slug}.icims.com/sitemap.xml
+
+    Sitemap contains job URLs like:
+        https://careers-{company}.icims.com/jobs/9620/financial-service-representative/job
+
+    Title extracted from URL path. Location is only available when encoded in the
+    path slug; per-job HTML fetches are skipped for now (too many requests).
+    """
     slug = board["slug"]
     company_name = re.sub(r"^(careers|jobs)-", "", slug, flags=re.IGNORECASE)
-    r = session.get(
-        f"https://{slug}.icims.com/jobs/search",
-        params={"ss": 1, "in_iframe": 1, "searchKeyword": "software engineer"},
-        timeout=15,
-    )
-    if r.status_code != 200:
-        return []
-
-    soup = BeautifulSoup(r.text, "html.parser")
     posts: list[JobPost] = []
-    local_seen = set()
 
-    for a in soup.find_all("a", href=True):
-        href = a["href"].split("?")[0]
-        match = re.search(r"/jobs/(\d+)/([^/]+)/job", href)
-        if not match:
+    for job in load_icims_sitemap(session, slug):
+        url = job["url"]
+        title = job["title"]
+        location = job["location"]
+        published = job["lastmod"]
+        is_remote = bool(re.search(r"\bremote\b", f"{title} {location}", re.IGNORECASE)) or None
+
+        if not url or url in seen_urls or not _matches_role_filter(title):
             continue
-
-        job_id = match.group(1)
-        url = f"https://{slug}.icims.com/jobs/{job_id}/{match.group(2)}/job"
-        if url in seen_urls or url in local_seen:
+        if not _is_recent(published, cutoff):
             continue
-        local_seen.add(url)
-
-        title = a.get_text(" ", strip=True)
-        # Inspect parent row/card for location and posted date metadata
-        card = a.find_parent(["li", "tr", "div"])
-        card_text = card.get_text(" | ", strip=True) if card else ""
-        loc_match = re.search(r"(?:Job Locations?|Location)\s*[:|-]\s*([^|]+)", card_text, re.IGNORECASE)
-        location = loc_match.group(1).strip() if loc_match else ""
-
-        if not _matches_role_filter(title) or not _is_us_eligible(location):
+        # Sitemap usually has no location — only enforce geo/remote when we have a signal
+        if (location or is_remote) and not _is_us_eligible(
+            location, is_remote=True if is_remote else None
+        ):
             continue
 
         posts.append(
             JobPost(
                 source="iCIMS Direct",
-                external_id=f"icims:{slug}:{job_id}",
+                external_id=f"icims:{slug}:{job['id']}",
                 title=title,
                 company=company_name,
                 url=url,
                 location=location,
-                work_arrangement=_infer_work_mode(location),
+                work_arrangement=_infer_work_mode(location, True if is_remote else None),
+                posted_at=_format_iso(published),
             )
         )
     return posts

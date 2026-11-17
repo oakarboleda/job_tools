@@ -13,6 +13,8 @@ from bs4 import BeautifulSoup
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from sources.ats_direct import load_icims_sitemap
+
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 LEGACY_SLUGS_FILE = BASE_DIR / "ats_slugs.json"
@@ -45,7 +47,12 @@ ATS_PATTERNS: dict[str, list[str]] = {
     "workday": ["*.myworkdayjobs.com/*"],
     # /careers/list is often CDX-timeout; broader paths + registry seed fill the gap
     "bamboohr": ["*.bamboohr.com/careers/list", "*.bamboohr.com/careers/*"],
-    "icims": ["careers-*.icims.com/*", "jobs-*.icims.com/*"],
+    "icims": [
+        "careers-*.icims.com/sitemap.xml",
+        "jobs-*.icims.com/sitemap.xml",
+        "careers-*.icims.com/*",
+        "jobs-*.icims.com/*",
+    ],
     "join": ["join.com/companies/*"],
     "paylocity": ["recruiting.paylocity.com/recruiting/jobs/All/*"],
 }
@@ -129,8 +136,10 @@ BAMBOOHR_IGNORED_SUBDOMAINS = {
     "partner-portal",
 }
 
-# Public BambooHR board index (Common Crawl wildcards rarely return careers boards)
-BAMBOOHR_REGISTRY_URL = "https://deriverge.com/tools/data/ats/bamboohr.json"
+# Public DeriVerge board indexes (used when CDX harvest is thin/empty)
+DERIVERGE_REGISTRY_URL = "https://deriverge.com/tools/data/ats/{ats}.json"
+# ATS keys that should always merge the DeriVerge registry into CDX harvest
+REGISTRY_SEEDED_ATS = ("bamboohr", "greenhouse")
 
 # BambooHR locationType: 0=on-site, 1=remote, 2=hybrid (official ATS API)
 BAMBOO_LOCATION_TYPE_REMOTE = {"1", "remote"}
@@ -189,7 +198,9 @@ def is_us_location(location: str = "", country_code: str = "") -> bool:
     # (company boards without country often still hire US). Prefer explicit US.
     if not loc and not cc:
         return False
-    if re.search(r"\bremote\b", loc, re.IGNORECASE) and not NON_US_LOCATION_RE.search(loc):
+    if re.search(
+        r"\b(remote|distributed|anywhere)\b", loc, re.IGNORECASE
+    ) and not NON_US_LOCATION_RE.search(loc):
         return True
     return False
 
@@ -536,33 +547,51 @@ def extract_slug_from_url(ats: str, raw_url: str) -> str | None:
     return candidate if ats in ("ashby", "smartrecruiters") else candidate.lower()
 
 
-def harvest_bamboohr_registry(
+def harvest_deriverge_registry(
     session: requests.Session,
+    ats: str,
     usa_only: bool = True,
 ) -> list[str]:
     """
-    Seed BambooHR subdomains from the public DeriVerge board index.
-    Common Crawl rarely indexes {slug}.bamboohr.com/careers/list.
+    Seed board tokens from DeriVerge's public ATS index.
+    columns: company, key, country, openJobs [, website]
     """
-    r = session.get(BAMBOOHR_REGISTRY_URL, timeout=60)
+    url = DERIVERGE_REGISTRY_URL.format(ats=ats)
+    r = session.get(url, timeout=60)
     r.raise_for_status()
     payload = r.json()
     rows = payload.get("rows") or []
-    # columns: company, key, country, openJobs [, website]
+    ignored = BAMBOOHR_IGNORED_SUBDOMAINS if ats == "bamboohr" else set()
+    # Greenhouse tokens allow digits / underscores (e.g. 1800contacts, 1stdibscom)
+    key_re = re.compile(r"^[a-z0-9][a-z0-9_-]*$", re.IGNORECASE)
+
     slugs: set[str] = set()
     for row in rows:
         if not isinstance(row, (list, tuple)) or len(row) < 2:
             continue
-        key = str(row[1] or "").strip().lower()
-        if not key or key in BAMBOOHR_IGNORED_SUBDOMAINS:
+        key = str(row[1] or "").strip()
+        if not key:
             continue
-        if not re.match(r"^[a-z0-9-]+$", key):
+        key_l = key.lower()
+        if key_l in ignored or key_l in RESERVED_SLUGS:
+            continue
+        if not key_re.match(key):
             continue
         country = str(row[2] or "").strip().upper() if len(row) > 2 else ""
         if usa_only and country and country not in ("US", "USA", "UNITED STATES"):
             continue
-        slugs.add(key)
+        # Keep Greenhouse token casing as listed; API is case-insensitive in practice
+        # but discovery stores lowercase elsewhere — normalize to lower for consistency.
+        slugs.add(key_l)
     return sorted(slugs)
+
+
+def harvest_bamboohr_registry(
+    session: requests.Session,
+    usa_only: bool = True,
+) -> list[str]:
+    """Backward-compatible alias — prefer harvest_deriverge_registry('bamboohr'). """
+    return harvest_deriverge_registry(session, "bamboohr", usa_only=usa_only)
 
 
 def harvest_all_slugs(
@@ -613,11 +642,11 @@ def harvest_all_slugs(
                 if slug:
                     harvested[ats].add(slug)
 
-        # BambooHR: CDX wildcards usually time out / miss careers boards
-        if ats == "bamboohr":
-            print("  Seeding from public BambooHR registry…")
+        # BambooHR / Greenhouse: CDX alone is often empty or severely capped
+        if ats in REGISTRY_SEEDED_ATS:
+            print(f"  Seeding from public {ats} registry…")
             try:
-                seeded = harvest_bamboohr_registry(session, usa_only=usa_only)
+                seeded = harvest_deriverge_registry(session, ats, usa_only=usa_only)
                 before = len(harvested[ats])
                 harvested[ats].update(seeded)
                 print(
@@ -790,31 +819,37 @@ def _verify_single_board_once(
                 return _maybe_us_board(ats, slug, board_url, api_url, jobs, usa_only)
 
         elif ats == "icims":
-            # iCIMS HTML rarely exposes country in the listing; keep board if
-            # careers subdomain looks active. USA filter is weak here.
-            board_url = f"https://{slug}.icims.com/jobs/search"
-            api_url = f"https://{slug}.icims.com/jobs/search?ss=1&in_iframe=1"
-            r = session.get(api_url, timeout=12)
-            if r.status_code in (429, 500, 502, 503, 504):
-                r.raise_for_status()
-            if r.status_code == 200:
-                soup = BeautifulSoup(r.text, "html.parser")
-                job_links = {
-                    a["href"]
-                    for a in soup.find_all("a", href=True)
-                    if re.search(r"/jobs/\d+/", a["href"])
-                }
-                text = soup.get_text(" ", strip=True)
-                if not job_links:
+            # Prefer sitemap.xml (complete job list + lastmod). Location is not in
+            # the sitemap, so USA filtering is weak / best-effort from URL slugs.
+            host_slug = slug
+            if not re.match(r"^(careers|jobs)-", slug, re.IGNORECASE):
+                host_slug = f"careers-{slug}"
+            board_url = f"https://{host_slug}.icims.com/jobs/search"
+            api_url = f"https://{host_slug}.icims.com/sitemap.xml"
+            jobs = load_icims_sitemap(session, slug)
+            if not jobs:
+                return None
+            if usa_only:
+                # Count jobs whose path slug looks US / remote; if none have a
+                # location signal, keep the board when it has open jobs (sitemap
+                # limitation — no country field).
+                us_ish = 0
+                for j in jobs:
+                    loc = j.get("location") or ""
+                    title = j.get("title") or ""
+                    blob = f"{loc} {title}"
+                    if NON_US_LOCATION_RE.search(blob) and not US_EXPLICIT_RE.search(blob):
+                        continue
+                    if (
+                        US_EXPLICIT_RE.search(blob)
+                        or re.search(r"\b(remote|united states|usa)\b", blob, re.I)
+                        or not loc
+                    ):
+                        us_ish += 1
+                if us_ish <= 0:
                     return None
-                if usa_only and NON_US_LOCATION_RE.search(text) and not US_EXPLICIT_RE.search(text):
-                    return None
-                if usa_only and not US_EXPLICIT_RE.search(text) and not re.search(
-                    r"\b(remote|united states|usa)\b", text, re.IGNORECASE
-                ):
-                    # No clear US signal in listing HTML — skip
-                    return None
-                return VerifiedBoard(ats, slug, board_url, api_url, len(job_links))
+                return VerifiedBoard(ats, host_slug, board_url, api_url, us_ish)
+            return VerifiedBoard(ats, host_slug, board_url, api_url, len(jobs))
 
         elif ats == "join":
             board_url = f"https://join.com/companies/{slug}"
