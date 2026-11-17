@@ -1,0 +1,172 @@
+import json
+import re
+import time
+from urllib.parse import urljoin
+
+from bs4 import BeautifulSoup
+from playwright.sync_api import BrowserContext
+
+from models import JobPost
+
+
+def _extract_json_ld(soup: BeautifulSoup) -> dict:
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            payload = json.loads(script.string or "")
+        except json.JSONDecodeError:
+            continue
+        stack = payload if isinstance(payload, list) else [payload]
+        while stack:
+            node = stack.pop(0)
+            if not isinstance(node, dict):
+                continue
+            if "@graph" in node and isinstance(node["@graph"], list):
+                stack.extend(node["@graph"])
+                continue
+            if node.get("@type") == "JobPosting":
+                org = node.get("hiringOrganization") or {}
+                company = org.get("name", "") if isinstance(org, dict) else str(org)
+                loc = node.get("jobLocation") or {}
+                if isinstance(loc, list) and loc:
+                    loc = loc[0]
+                addr = loc.get("address", {}) if isinstance(loc, dict) else {}
+                location = ", ".join(
+                    filter(
+                        None,
+                        [
+                            addr.get("addressLocality", ""),
+                            addr.get("addressRegion", ""),
+                            addr.get("addressCountry", ""),
+                        ],
+                    )
+                )
+                salary = ""
+                base_sal = node.get("baseSalary")
+                if isinstance(base_sal, dict):
+                    val = base_sal.get("value", {})
+                    if isinstance(val, dict):
+                        lo, hi = val.get("minValue", ""), val.get("maxValue", "")
+                        if lo or hi:
+                            salary = f"{base_sal.get('currency', '')} {lo}-{hi} {val.get('unitText', '')}".strip()
+                return {
+                    "title": node.get("title", ""),
+                    "company": company,
+                    "location": location,
+                    "work_arrangement": node.get("jobLocationType", ""),
+                    "posted_at": node.get("datePosted", ""),
+                    "compensation": salary,
+                    "employment_type": str(node.get("employmentType", "")),
+                    "description": node.get("description", ""),
+                }
+    return {}
+
+
+def scrape_board_with_playwright(
+    context: BrowserContext,
+    source_name: str,
+    board_url: str,
+    link_pattern: str,
+    seen_urls: set[str],
+    max_jobs: int = 15,
+) -> list[JobPost]:
+    results: list[JobPost] = []
+    intercepted: list[dict] = []
+    page = context.new_page()
+
+    def on_response(resp):
+        try:
+            if resp.status == 200 and "json" in resp.headers.get("content-type", ""):
+                if any(k in resp.url.lower() for k in ("job", "search", "recommend", "algolia", "graphql")):
+                    data = resp.json()
+                    if isinstance(data, dict):
+                        for key in ("results", "jobs", "hits", "data", "items"):
+                            items = data.get(key)
+                            if isinstance(items, list) and items and isinstance(items[0], dict):
+                                intercepted.extend(items)
+        except Exception:
+            pass
+
+    page.on("response", on_response)
+
+    try:
+        page.goto(board_url, wait_until="domcontentloaded", timeout=35000)
+        page.wait_for_timeout(3000)
+
+        soup = BeautifulSoup(page.content(), "html.parser")
+        regex = re.compile(link_pattern, re.IGNORECASE)
+        candidates: list[str] = []
+        local_seen = set()
+
+        for a in soup.find_all("a", href=True):
+            full_url = urljoin(board_url, a["href"].strip()).split("#")[0]
+            if full_url == board_url or full_url in local_seen or full_url in seen_urls:
+                continue
+            if regex.search(full_url):
+                local_seen.add(full_url)
+                candidates.append(full_url)
+
+        for job_url in candidates[:max_jobs]:
+            try:
+                page.goto(job_url, wait_until="domcontentloaded", timeout=25000)
+                page.wait_for_timeout(1200)
+                detail_soup = BeautifulSoup(page.content(), "html.parser")
+                ld = _extract_json_ld(detail_soup)
+
+                title = ld.get("title") or (
+                    detail_soup.find("h1").get_text(" ", strip=True)
+                    if detail_soup.find("h1")
+                    else ""
+                )
+                if not title:
+                    continue
+
+                desc = ld.get("description") or (
+                    (detail_soup.find("main") or detail_soup.body).get_text(" ", strip=True)
+                    if detail_soup.body
+                    else ""
+                )
+
+                results.append(
+                    JobPost(
+                        source=source_name,
+                        title=title,
+                        company=ld.get("company") or source_name,
+                        url=job_url,
+                        location=ld.get("location", ""),
+                        work_arrangement=ld.get("work_arrangement", ""),
+                        employment_type=ld.get("employment_type", ""),
+                        posted_at=ld.get("posted_at", ""),
+                        compensation=ld.get("compensation", ""),
+                        description=desc,
+                    )
+                )
+                time.sleep(1.0)
+            except Exception as e:
+                print(f"    ! [{source_name}] failed detail {job_url}: {e}")
+
+        # Fallback to intercepted SPA JSON payloads if no <a> links matched
+        if not results and intercepted:
+            for item in intercepted[:max_jobs]:
+                title = item.get("title") or item.get("job_title") or item.get("name") or ""
+                job_url = item.get("url") or item.get("apply_url") or item.get("job_url") or board_url
+                if not title or job_url in seen_urls:
+                    continue
+                comp = item.get("company")
+                company = comp.get("name", "") if isinstance(comp, dict) else str(comp or item.get("company_name", source_name))
+                results.append(
+                    JobPost(
+                        source=source_name,
+                        title=title,
+                        company=company,
+                        url=job_url,
+                        external_id=str(item.get("id", "")),
+                        location=str(item.get("location", "")),
+                        posted_at=str(item.get("posted_at") or item.get("created_at") or ""),
+                        compensation=str(item.get("salary") or item.get("compensation") or ""),
+                        description=str(item.get("description") or ""),
+                    )
+                )
+    finally:
+        page.close()
+
+    return results
