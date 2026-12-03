@@ -16,8 +16,6 @@ from pathlib import Path
 import requests
 
 from discover_ats_slugs import ATS_KEYS, ats_file_path, load_ats_boards
-from models import JobPost
-from sheets_sync import SheetsSink
 from sources.ats_direct import (
     DISPATCH,
     MAX_POST_AGE_DAYS,
@@ -193,11 +191,6 @@ def main() -> None:
         action="store_true",
         help=f"Ignore {MAX_POST_AGE_DAYS}-day recency filter",
     )
-    parser.add_argument(
-        "--no-sheets",
-        action="store_true",
-        help="Skip Google Sheets; only write local *_matches.json",
-    )
     args = parser.parse_args()
 
     if args.input is not None and (not args.ats or len(args.ats) != 1):
@@ -322,35 +315,6 @@ def main() -> None:
         )
         for job in b.jobs[:2]:
             print(f"      - {job.title}  [{job.work_arrangement}]  {job.location}")
-
-    if args.no_sheets:
-        return
-
-    job_posts: list[JobPost] = []
-    for board in matches:
-        tab = SHEET_TAB.get(board.ats, board.ats.title())
-        for job in board.jobs:
-            job_posts.append(
-                JobPost(
-                    source=tab,
-                    title=job.title,
-                    company=job.company or board.slug,
-                    url=job.url,
-                    external_id=job.external_id,
-                    location=job.location,
-                    work_arrangement=job.work_arrangement,
-                    employment_type=job.employment_type,
-                    posted_at=job.posted_at,
-                    compensation=job.compensation,
-                    tags=job.department,
-                )
-            )
-
-    tabs = sorted({p.source for p in job_posts})
-    print(f"\nAppending to Google Sheet tab(s): {', '.join(tabs)}...")
-    sink = SheetsSink()
-    added = sink.append_jobs(job_posts)
-    print(f"Appended {added} net-new rows (skipped duplicates).")
 
 
 if __name__ == "__main__":

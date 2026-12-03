@@ -1,14 +1,18 @@
 import argparse
+import json
+from dataclasses import asdict
+from datetime import datetime, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
 
 from models import JobPost
-from sheets_sync import SheetsSink
 from sources import load_all_sources
 
 BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+JOBS_FILE = DATA_DIR / "jobs.json"
 load_dotenv(BASE_DIR / ".env")
 
 PROFILE_DIR = BASE_DIR / ".pw_profile"
@@ -63,7 +67,15 @@ def main():
         run_interactive_login()
         return
 
-    sink = SheetsSink()
+    existing_jobs: list[dict] = []
+    if JOBS_FILE.exists():
+        try:
+            payload = json.loads(JOBS_FILE.read_text(encoding="utf-8"))
+            existing_jobs = payload.get("jobs", []) if isinstance(payload, dict) else []
+        except Exception:
+            existing_jobs = []
+
+    seen_urls: set[str] = {j.get("url", "") for j in existing_jobs if j.get("url")}
     modules = load_all_sources()
 
     api_sources = [m for m in modules if not getattr(m, "REQUIRES_BROWSER", False)]
@@ -84,7 +96,7 @@ def main():
     for mod in api_sources:
         print(f"[API] Running {mod.SOURCE_NAME}...")
         try:
-            items = mod.fetch(sink.urls_for(mod.SOURCE_NAME))
+            items = mod.fetch(seen_urls)
             print(f"  + {len(items)} candidate jobs")
             collected.extend(items)
         except Exception as e:
@@ -105,9 +117,7 @@ def main():
                     for mod in auth_browser_sources:
                         print(f"[AUTH-WEB] Running {mod.SOURCE_NAME}...")
                         try:
-                            items = mod.fetch(
-                                sink.urls_for(mod.SOURCE_NAME), context=auth_context
-                            )
+                            items = mod.fetch(seen_urls, context=auth_context)
                             print(f"  + {len(items)} candidate jobs")
                             collected.extend(items)
                         except Exception as e:
@@ -122,9 +132,7 @@ def main():
                     for mod in public_browser_sources:
                         print(f"[WEB] Running {mod.SOURCE_NAME}...")
                         try:
-                            items = mod.fetch(
-                                sink.urls_for(mod.SOURCE_NAME), context=public_context
-                            )
+                            items = mod.fetch(seen_urls, context=public_context)
                             print(f"  + {len(items)} candidate jobs")
                             collected.extend(items)
                         except Exception as e:
@@ -133,9 +141,29 @@ def main():
                     public_context.close()
                     browser.close()
 
-    # 3. Deduplicate per tab and append only net-new rows (never overwrite prior searches)
-    added = sink.append_jobs(collected)
-    print(f"\nFinished. Appended {added} net-new jobs to Google Sheets.")
+    # 3. Deduplicate by URL and append net-new jobs to data/jobs.json
+    new_rows: list[dict] = []
+    for job in collected:
+        if not job.url or job.url in seen_urls:
+            continue
+        seen_urls.add(job.url)
+        new_rows.append(asdict(job))
+
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    all_jobs = existing_jobs + new_rows
+    JOBS_FILE.write_text(
+        json.dumps(
+            {
+                "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                "count": len(all_jobs),
+                "jobs": all_jobs,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    print(f"\nFinished. Saved {len(new_rows)} net-new jobs to {JOBS_FILE} ({len(all_jobs)} total).")
 
 
 if __name__ == "__main__":
