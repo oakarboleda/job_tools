@@ -1,15 +1,1279 @@
 {
-  "generated_at_utc": "2026-11-17 03:19:49",
+  "generated_at_utc": "2026-11-17 03:24:22",
   "source": "/Users/oakarboleda/Sites/Python/Job Scraper/data/greenhouse.json",
-  "boards_scanned": 8,
-  "boards_with_matches": 2,
-  "matching_jobs": 2,
+  "boards_scanned": 3943,
+  "boards_with_matches": 51,
+  "matching_jobs": 116,
   "filters": {
     "remote_only": true,
     "max_post_age_days": 3,
     "role": "software/full-stack/backend/frontend/platform engineer (excl. intern/manager/qa/\u2026)"
   },
   "boards": [
+    {
+      "ats": "greenhouse",
+      "slug": "reddit",
+      "board_url": "https://boards.greenhouse.io/reddit",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/reddit/jobs",
+      "open_jobs_listed": 119,
+      "matching_jobs": 11,
+      "jobs": [
+        {
+          "title": "Frontend Engineer, Ads",
+          "url": "https://job-boards.greenhouse.io/reddit/jobs/8194576",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Ads Product & Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T07:18:45-05:00",
+          "compensation": "",
+          "external_id": "gh:8194576",
+          "company": "reddit"
+        },
+        {
+          "title": "Senior Backend Engineer, Compliance Engineering",
+          "url": "https://job-boards.greenhouse.io/reddit/jobs/8128860",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Security, Privacy & Assurance",
+          "employment_type": "",
+          "posted_at": "2026-11-16T09:04:22-05:00",
+          "compensation": "",
+          "external_id": "gh:8128860",
+          "company": "reddit"
+        },
+        {
+          "title": "Senior Frontend Engineer, Ads Creative",
+          "url": "https://job-boards.greenhouse.io/reddit/jobs/8175520",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Ads Product & Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T07:18:47-05:00",
+          "compensation": "",
+          "external_id": "gh:8175520",
+          "company": "reddit"
+        },
+        {
+          "title": "Senior Frontend Engineer, Ads Formats",
+          "url": "https://job-boards.greenhouse.io/reddit/jobs/8287466",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Ads Product & Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T07:18:48-05:00",
+          "compensation": "",
+          "external_id": "gh:8287466",
+          "company": "reddit"
+        },
+        {
+          "title": "Senior Software Engineer, Agentic Ads Experience",
+          "url": "https://job-boards.greenhouse.io/reddit/jobs/7980795",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Ads Product & Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T07:18:46-05:00",
+          "compensation": "",
+          "external_id": "gh:7980795",
+          "company": "reddit"
+        },
+        {
+          "title": "Senior Staff Machine Learning Systems Engineer, Ads ML Platform",
+          "url": "https://job-boards.greenhouse.io/reddit/jobs/8157275",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Ads Product & Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T07:18:44-05:00",
+          "compensation": "",
+          "external_id": "gh:8157275",
+          "company": "reddit"
+        },
+        {
+          "title": "Software Engineer, Ad Signals",
+          "url": "https://job-boards.greenhouse.io/reddit/jobs/8319655",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Ads Product & Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T07:18:49-05:00",
+          "compensation": "",
+          "external_id": "gh:8319655",
+          "company": "reddit"
+        },
+        {
+          "title": "Staff Machine Learning Engineer, Ads Creative Effectiveness",
+          "url": "https://job-boards.greenhouse.io/reddit/jobs/8250389",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Ads Product & Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T07:18:46-05:00",
+          "compensation": "",
+          "external_id": "gh:8250389",
+          "company": "reddit"
+        },
+        {
+          "title": "Staff Machine Learning Engineer, Ads Forecasting & Scenarios",
+          "url": "https://job-boards.greenhouse.io/reddit/jobs/8334138",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Ads Product & Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T07:18:48-05:00",
+          "compensation": "",
+          "external_id": "gh:8334138",
+          "company": "reddit"
+        },
+        {
+          "title": "Staff Machine Learning Engineer, Retrieval",
+          "url": "https://job-boards.greenhouse.io/reddit/jobs/8178085",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Ads Product & Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T07:18:44-05:00",
+          "compensation": "",
+          "external_id": "gh:8178085",
+          "company": "reddit"
+        },
+        {
+          "title": "Staff Machine Learning Engineer, Retrieval & Targeting",
+          "url": "https://job-boards.greenhouse.io/reddit/jobs/8316086",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Ads Product & Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T07:18:49-05:00",
+          "compensation": "",
+          "external_id": "gh:8316086",
+          "company": "reddit"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "redcellpartners",
+      "board_url": "https://boards.greenhouse.io/redcellpartners",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/redcellpartners/jobs",
+      "open_jobs_listed": 28,
+      "matching_jobs": 9,
+      "jobs": [
+        {
+          "title": "Member of Technical Staff, Forward Deployed Engineer (New Stealth Startup)",
+          "url": "https://job-boards.greenhouse.io/redcellpartners/jobs/5268067007",
+          "location": "Remote (USA)",
+          "work_arrangement": "Remote",
+          "department": "Tome",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:45-05:00",
+          "compensation": "",
+          "external_id": "gh:5268067007",
+          "company": "redcellpartners"
+        },
+        {
+          "title": "Member of Technical Staff, Platform Engineer (New Stealth Startup)",
+          "url": "https://job-boards.greenhouse.io/redcellpartners/jobs/5268063007",
+          "location": "Remote (USA)",
+          "work_arrangement": "Remote",
+          "department": "Red Cell Partners - Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:45-05:00",
+          "compensation": "",
+          "external_id": "gh:5268063007",
+          "company": "redcellpartners"
+        },
+        {
+          "title": "Senior/Staff DevOps Engineer, Federal",
+          "url": "https://job-boards.greenhouse.io/redcellpartners/jobs/5280408007",
+          "location": "Seattle, WA or McLean, VA (Preferred) or Remote (USA)",
+          "work_arrangement": "Remote",
+          "department": "Trase - Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:45-05:00",
+          "compensation": "",
+          "external_id": "gh:5280408007",
+          "company": "redcellpartners"
+        },
+        {
+          "title": "Senior/Staff Full Stack Software Engineer, Federal",
+          "url": "https://job-boards.greenhouse.io/redcellpartners/jobs/5280410007",
+          "location": "Seattle, WA or McLean, VA (Preferred) or Remote (USA)",
+          "work_arrangement": "Remote",
+          "department": "Trase - Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:45-05:00",
+          "compensation": "",
+          "external_id": "gh:5280410007",
+          "company": "redcellpartners"
+        },
+        {
+          "title": "Senior/Staff Software Engineer (Platform and Execution Model)",
+          "url": "https://job-boards.greenhouse.io/redcellpartners/jobs/5260353007",
+          "location": "Seattle, WA (Preferred) or McLean, VA or Remote (USA)",
+          "work_arrangement": "Remote",
+          "department": "Trase - Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:45-05:00",
+          "compensation": "",
+          "external_id": "gh:5260353007",
+          "company": "redcellpartners"
+        },
+        {
+          "title": "Staff Applied ML Engineer, Federal/National Security",
+          "url": "https://job-boards.greenhouse.io/redcellpartners/jobs/5244179007",
+          "location": "Remote (USA), Washington D.C. Area Preferred",
+          "work_arrangement": "Remote",
+          "department": "RCP Federal - Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:45-05:00",
+          "compensation": "",
+          "external_id": "gh:5244179007",
+          "company": "redcellpartners"
+        },
+        {
+          "title": "Staff DevOps Engineer, Federal/National Security",
+          "url": "https://job-boards.greenhouse.io/redcellpartners/jobs/5227416007",
+          "location": "Remote (USA)",
+          "work_arrangement": "Remote",
+          "department": "RCP Federal - Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:45-05:00",
+          "compensation": "",
+          "external_id": "gh:5227416007",
+          "company": "redcellpartners"
+        },
+        {
+          "title": "Staff Electrical Engineer",
+          "url": "https://job-boards.greenhouse.io/redcellpartners/jobs/5282203007",
+          "location": "Remote; Southern California preferred ",
+          "work_arrangement": "Remote",
+          "department": "Dash 2 Dynamics",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:45-05:00",
+          "compensation": "",
+          "external_id": "gh:5282203007",
+          "company": "redcellpartners"
+        },
+        {
+          "title": "Staff Mechanical Engineer",
+          "url": "https://job-boards.greenhouse.io/redcellpartners/jobs/5282135007",
+          "location": "Remote; Southern California preferred ",
+          "work_arrangement": "Remote",
+          "department": "Dash 2 Dynamics",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:45-05:00",
+          "compensation": "",
+          "external_id": "gh:5282135007",
+          "company": "redcellpartners"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "beyondtrust",
+      "board_url": "https://boards.greenhouse.io/beyondtrust",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/beyondtrust/jobs",
+      "open_jobs_listed": 29,
+      "matching_jobs": 8,
+      "jobs": [
+        {
+          "title": "Principal Software Security Architect",
+          "url": "https://job-boards.greenhouse.io/beyondtrust/jobs/7885501",
+          "location": "Remote Canada | Remote United States",
+          "work_arrangement": "Remote",
+          "department": "Engineering ",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:56:54-05:00",
+          "compensation": "",
+          "external_id": "gh:7885501",
+          "company": "beyondtrust"
+        },
+        {
+          "title": "Software Development Engineer",
+          "url": "https://job-boards.greenhouse.io/beyondtrust/jobs/8119260",
+          "location": "Remote United States",
+          "work_arrangement": "Remote",
+          "department": "Engineering ",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:56:54-05:00",
+          "compensation": "",
+          "external_id": "gh:8119260",
+          "company": "beyondtrust"
+        },
+        {
+          "title": "Sr Software Development Engineer",
+          "url": "https://job-boards.greenhouse.io/beyondtrust/jobs/8221095",
+          "location": "Remote United States | Remote Canada",
+          "work_arrangement": "Remote",
+          "department": "Engineering ",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:56:54-05:00",
+          "compensation": "",
+          "external_id": "gh:8221095",
+          "company": "beyondtrust"
+        },
+        {
+          "title": "Sr Software Development Engineer",
+          "url": "https://job-boards.greenhouse.io/beyondtrust/jobs/8311122",
+          "location": "Remote United States",
+          "work_arrangement": "Remote",
+          "department": "Engineering ",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:56:54-05:00",
+          "compensation": "",
+          "external_id": "gh:8311122",
+          "company": "beyondtrust"
+        },
+        {
+          "title": "Sr Staff Software Development Engineer ",
+          "url": "https://job-boards.greenhouse.io/beyondtrust/jobs/7931033",
+          "location": "Remote Canada | Remote United States",
+          "work_arrangement": "Remote",
+          "department": "Engineering ",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:56:54-05:00",
+          "compensation": "",
+          "external_id": "gh:7931033",
+          "company": "beyondtrust"
+        },
+        {
+          "title": "Staff Site Reliability Engineer",
+          "url": "https://job-boards.greenhouse.io/beyondtrust/jobs/8092826",
+          "location": "Remote Canada | Remote United States",
+          "work_arrangement": "Remote",
+          "department": "Engineering ",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:56:54-05:00",
+          "compensation": "",
+          "external_id": "gh:8092826",
+          "company": "beyondtrust"
+        },
+        {
+          "title": "Staff Software Development Engineer",
+          "url": "https://job-boards.greenhouse.io/beyondtrust/jobs/8256005",
+          "location": "Remote United States | Remote Canada",
+          "work_arrangement": "Remote",
+          "department": "Engineering ",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:56:54-05:00",
+          "compensation": "",
+          "external_id": "gh:8256005",
+          "company": "beyondtrust"
+        },
+        {
+          "title": "Staff Software Development Engineer - Windows Endpoint",
+          "url": "https://job-boards.greenhouse.io/beyondtrust/jobs/7931017",
+          "location": "Remote Canada | Remote United States",
+          "work_arrangement": "Remote",
+          "department": "Engineering ",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:56:54-05:00",
+          "compensation": "",
+          "external_id": "gh:7931017",
+          "company": "beyondtrust"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "twilio",
+      "board_url": "https://boards.greenhouse.io/twilio",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/twilio/jobs",
+      "open_jobs_listed": 37,
+      "matching_jobs": 6,
+      "jobs": [
+        {
+          "title": "Principal Presales Engineer",
+          "url": "https://job-boards.greenhouse.io/twilio/jobs/8237699",
+          "location": "Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Solutions Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T14:51:33-05:00",
+          "compensation": "",
+          "external_id": "gh:8237699",
+          "company": "twilio"
+        },
+        {
+          "title": "Principal Presales Engineer ",
+          "url": "https://job-boards.greenhouse.io/twilio/jobs/8145984",
+          "location": "Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Solutions Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T14:53:39-05:00",
+          "compensation": "",
+          "external_id": "gh:8145984",
+          "company": "twilio"
+        },
+        {
+          "title": "Software Engineer (L2)",
+          "url": "https://job-boards.greenhouse.io/twilio/jobs/8131089",
+          "location": "Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T16:10:41-05:00",
+          "compensation": "",
+          "external_id": "gh:8131089",
+          "company": "twilio"
+        },
+        {
+          "title": "Software Engineer (L3) Email",
+          "url": "https://job-boards.greenhouse.io/twilio/jobs/8026199",
+          "location": "Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T14:54:11-05:00",
+          "compensation": "",
+          "external_id": "gh:8026199",
+          "company": "twilio"
+        },
+        {
+          "title": "Software Engineer, Platform Access (L2)",
+          "url": "https://job-boards.greenhouse.io/twilio/jobs/8026211",
+          "location": "Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T19:03:54-05:00",
+          "compensation": "",
+          "external_id": "gh:8026211",
+          "company": "twilio"
+        },
+        {
+          "title": "Staff Mobile Software Engineer (P4)",
+          "url": "https://job-boards.greenhouse.io/twilio/jobs/8067027",
+          "location": "Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T14:53:42-05:00",
+          "compensation": "",
+          "external_id": "gh:8067027",
+          "company": "twilio"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "coinbase",
+      "board_url": "https://boards.greenhouse.io/coinbase",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/coinbase/jobs",
+      "open_jobs_listed": 189,
+      "matching_jobs": 5,
+      "jobs": [
+        {
+          "title": "Product Security Engineer, Offensive Security",
+          "url": "https://www.coinbase.com/careers/positions/8394654?gh_jid=8394654",
+          "location": "Remote - USA",
+          "work_arrangement": "Remote",
+          "department": "Security & Privacy",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:58-05:00",
+          "compensation": "",
+          "external_id": "gh:8394654",
+          "company": "coinbase"
+        },
+        {
+          "title": "Senior Software Engineer, Core Reliability",
+          "url": "https://www.coinbase.com/careers/positions/8097944?gh_jid=8097944",
+          "location": "Remote - USA",
+          "work_arrangement": "Remote",
+          "department": "Engineering - Infrastructure",
+          "employment_type": "",
+          "posted_at": "2026-11-16T11:33:02-05:00",
+          "compensation": "",
+          "external_id": "gh:8097944",
+          "company": "coinbase"
+        },
+        {
+          "title": "Senior Software Engineer, Core Reliability",
+          "url": "https://www.coinbase.com/careers/positions/8237493?gh_jid=8237493",
+          "location": "Remote - USA",
+          "work_arrangement": "Remote",
+          "department": "Engineering - Infrastructure",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:42:11-05:00",
+          "compensation": "",
+          "external_id": "gh:8237493",
+          "company": "coinbase"
+        },
+        {
+          "title": "Senior Software Engineer, TRUST Network",
+          "url": "https://www.coinbase.com/careers/positions/8368463?gh_jid=8368463",
+          "location": "Remote - USA",
+          "work_arrangement": "Remote",
+          "department": "Engineering - Backend",
+          "employment_type": "",
+          "posted_at": "2026-11-16T09:22:31-05:00",
+          "compensation": "",
+          "external_id": "gh:8368463",
+          "company": "coinbase"
+        },
+        {
+          "title": "Staff Software Engineer, Infrastructure (Datastores)",
+          "url": "https://www.coinbase.com/careers/positions/8286487?gh_jid=8286487",
+          "location": "Remote - USA",
+          "work_arrangement": "Remote",
+          "department": "Engineering - Infrastructure",
+          "employment_type": "",
+          "posted_at": "2026-11-16T15:59:45-05:00",
+          "compensation": "",
+          "external_id": "gh:8286487",
+          "company": "coinbase"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "engine",
+      "board_url": "https://boards.greenhouse.io/engine",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/engine/jobs",
+      "open_jobs_listed": 71,
+      "matching_jobs": 5,
+      "jobs": [
+        {
+          "title": "Principal Architect",
+          "url": "https://job-boards.greenhouse.io/engine/jobs/7686477003",
+          "location": "Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Engineering ",
+          "employment_type": "",
+          "posted_at": "2026-11-16T16:59:12-05:00",
+          "compensation": "",
+          "external_id": "gh:7686477003",
+          "company": "engine"
+        },
+        {
+          "title": "Sr. Business Systems Engineer",
+          "url": "https://job-boards.greenhouse.io/engine/jobs/8041625003",
+          "location": "Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Business Automation",
+          "employment_type": "",
+          "posted_at": "2026-11-16T16:59:12-05:00",
+          "compensation": "",
+          "external_id": "gh:8041625003",
+          "company": "engine"
+        },
+        {
+          "title": "Staff Application Security Engineer",
+          "url": "https://job-boards.greenhouse.io/engine/jobs/8012589003",
+          "location": "Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Security",
+          "employment_type": "",
+          "posted_at": "2026-11-16T16:59:12-05:00",
+          "compensation": "",
+          "external_id": "gh:8012589003",
+          "company": "engine"
+        },
+        {
+          "title": "Staff Software Engineer",
+          "url": "https://job-boards.greenhouse.io/engine/jobs/7994750003",
+          "location": "Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T16:59:12-05:00",
+          "compensation": "",
+          "external_id": "gh:7994750003",
+          "company": "engine"
+        },
+        {
+          "title": "Staff Solutions Architect ",
+          "url": "https://job-boards.greenhouse.io/engine/jobs/8198266003",
+          "location": "Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Engineering ",
+          "employment_type": "",
+          "posted_at": "2026-11-16T16:59:12-05:00",
+          "compensation": "",
+          "external_id": "gh:8198266003",
+          "company": "engine"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "blacksky",
+      "board_url": "https://boards.greenhouse.io/blacksky",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/blacksky/jobs",
+      "open_jobs_listed": 37,
+      "matching_jobs": 4,
+      "jobs": [
+        {
+          "title": "Senior Software Engineer, Design in Test (SDET)",
+          "url": "https://boards.greenhouse.io/blacksky/jobs/8868655002?gh_jid=8868655002",
+          "location": "Tukwila, WA, Remote, US",
+          "work_arrangement": "Remote",
+          "department": "Technology/Systems Test 45-148",
+          "employment_type": "",
+          "posted_at": "2026-11-16T19:03:31-05:00",
+          "compensation": "",
+          "external_id": "gh:8868655002",
+          "company": "blacksky"
+        },
+        {
+          "title": "Senior Software Engineer, Infrastructure",
+          "url": "https://boards.greenhouse.io/blacksky/jobs/8886654002?gh_jid=8886654002",
+          "location": "Tukwila, WA, Remote, US",
+          "work_arrangement": "Remote",
+          "department": "Technology/Systems Test 45-148",
+          "employment_type": "",
+          "posted_at": "2026-11-16T19:03:28-05:00",
+          "compensation": "",
+          "external_id": "gh:8886654002",
+          "company": "blacksky"
+        },
+        {
+          "title": "Staff Software Engineer ",
+          "url": "https://boards.greenhouse.io/blacksky/jobs/8868555002?gh_jid=8868555002",
+          "location": "Seattle, WA; Herndon, VA; Remote",
+          "work_arrangement": "Remote",
+          "department": "Technology/Ground Svcs & Apps 60-142",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:29:10-05:00",
+          "compensation": "",
+          "external_id": "gh:8868555002",
+          "company": "blacksky"
+        },
+        {
+          "title": "Staff SW Engineer, Ground & Control Services ",
+          "url": "https://boards.greenhouse.io/blacksky/jobs/8930194002?gh_jid=8930194002",
+          "location": "Seattle, WA; Herndon, VA; Remote",
+          "work_arrangement": "Remote",
+          "department": "Technology/Ground Svcs & Apps 60-142",
+          "employment_type": "",
+          "posted_at": "2026-11-16T18:58:38-05:00",
+          "compensation": "",
+          "external_id": "gh:8930194002",
+          "company": "blacksky"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "databricks",
+      "board_url": "https://boards.greenhouse.io/databricks",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/databricks/jobs",
+      "open_jobs_listed": 434,
+      "matching_jobs": 4,
+      "jobs": [
+        {
+          "title": "Principal Security Field Engineer",
+          "url": "https://databricks.com/company/careers/open-positions/job?gh_jid=8612863002",
+          "location": "Remote - California",
+          "work_arrangement": "Remote",
+          "department": "Security",
+          "employment_type": "",
+          "posted_at": "2026-11-16T17:44:11-05:00",
+          "compensation": "",
+          "external_id": "gh:8612863002",
+          "company": "databricks"
+        },
+        {
+          "title": "Sr. Staff Security Software Engineer - Agentic Security Engineering",
+          "url": "https://databricks.com/company/careers/open-positions/job?gh_jid=8612865002",
+          "location": "Remote - California",
+          "work_arrangement": "Remote",
+          "department": "Security",
+          "employment_type": "",
+          "posted_at": "2026-11-16T17:44:11-05:00",
+          "compensation": "",
+          "external_id": "gh:8612865002",
+          "company": "databricks"
+        },
+        {
+          "title": "Staff Enterprise Security Engineer",
+          "url": "https://databricks.com/company/careers/open-positions/job?gh_jid=8479031002",
+          "location": "Remote - California",
+          "work_arrangement": "Remote",
+          "department": "Security",
+          "employment_type": "",
+          "posted_at": "2026-11-16T17:44:11-05:00",
+          "compensation": "",
+          "external_id": "gh:8479031002",
+          "company": "databricks"
+        },
+        {
+          "title": "Staff Security Assurance Engineer ",
+          "url": "https://databricks.com/company/careers/open-positions/job?gh_jid=8430837002",
+          "location": "Remote - Washington D.C.; Washington, D.C.",
+          "work_arrangement": "Remote",
+          "department": "Security",
+          "employment_type": "",
+          "posted_at": "2026-11-16T17:44:11-05:00",
+          "compensation": "",
+          "external_id": "gh:8430837002",
+          "company": "databricks"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "olsson",
+      "board_url": "https://boards.greenhouse.io/olsson",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/olsson/jobs",
+      "open_jobs_listed": 348,
+      "matching_jobs": 4,
+      "jobs": [
+        {
+          "title": "Power Systems Engineer - PSCAD - Data Centers",
+          "url": "https://job-boards.greenhouse.io/olsson/jobs/5170143008",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "Data Centers - Facilities",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:18:41-05:00",
+          "compensation": "",
+          "external_id": "gh:5170143008",
+          "company": "olsson"
+        },
+        {
+          "title": "Power Systems Studies Engineer - Data Centers",
+          "url": "https://job-boards.greenhouse.io/olsson/jobs/5391607008",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "Data Centers - Facilities",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:18:41-05:00",
+          "compensation": "",
+          "external_id": "gh:5391607008",
+          "company": "olsson"
+        },
+        {
+          "title": "Principal Engineer - Site Design",
+          "url": "https://job-boards.greenhouse.io/olsson/jobs/5444419008",
+          "location": "Dallas, TX; Fort Worth, TX; Oklahoma - Remote; Oklahoma City, OK; Texas - Remote; Tulsa, OK",
+          "work_arrangement": "Remote",
+          "department": "BP Site Design - YL",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:18:41-05:00",
+          "compensation": "",
+          "external_id": "gh:5444419008",
+          "company": "olsson"
+        },
+        {
+          "title": "Senior Power Systems Studies Engineer - Data Centers",
+          "url": "https://job-boards.greenhouse.io/olsson/jobs/5391621008",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "Data Centers - Facilities",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:18:41-05:00",
+          "compensation": "",
+          "external_id": "gh:5391621008",
+          "company": "olsson"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "affirm",
+      "board_url": "https://boards.greenhouse.io/affirm",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/affirm/jobs",
+      "open_jobs_listed": 98,
+      "matching_jobs": 3,
+      "jobs": [
+        {
+          "title": "Senior Software Engineer, Fullstack (Consumer Engineering)",
+          "url": "https://job-boards.greenhouse.io/affirm/jobs/7663434003",
+          "location": "Remote US",
+          "work_arrangement": "Remote",
+          "department": "Consumer Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T16:09:00-05:00",
+          "compensation": "",
+          "external_id": "gh:7663434003",
+          "company": "affirm"
+        },
+        {
+          "title": "Staff Software Engineer, Fullstack (Account Management)",
+          "url": "https://job-boards.greenhouse.io/affirm/jobs/8162556003",
+          "location": "Remote US",
+          "work_arrangement": "Remote",
+          "department": "Checkout",
+          "employment_type": "",
+          "posted_at": "2026-11-16T15:09:49-05:00",
+          "compensation": "",
+          "external_id": "gh:8162556003",
+          "company": "affirm"
+        },
+        {
+          "title": "Staff Software Engineer, Fullstack (Auth Experiences)",
+          "url": "https://job-boards.greenhouse.io/affirm/jobs/8196747003",
+          "location": "Remote US",
+          "work_arrangement": "Remote",
+          "department": "Checkout",
+          "employment_type": "",
+          "posted_at": "2026-11-16T15:10:25-05:00",
+          "compensation": "",
+          "external_id": "gh:8196747003",
+          "company": "affirm"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "coreweave",
+      "board_url": "https://boards.greenhouse.io/coreweave",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/coreweave/jobs",
+      "open_jobs_listed": 290,
+      "matching_jobs": 3,
+      "jobs": [
+        {
+          "title": "Senior Data Platform Engineer - Weights & Biases ",
+          "url": "https://coreweave.com/careers/job?4625588006&board=coreweave&gh_jid=4625588006",
+          "location": "Livingston, NJ / New York, NY / San Francisco, CA / Sunnyvale, CA / Bellevue, WA / Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Technology - G&A",
+          "employment_type": "",
+          "posted_at": "2026-11-16T14:14:17-05:00",
+          "compensation": "",
+          "external_id": "gh:4625588006",
+          "company": "coreweave"
+        },
+        {
+          "title": "Staff Business Systems Engineer \u2013 Tax Technology",
+          "url": "https://coreweave.com/careers/job?4683042006&board=coreweave&gh_jid=4683042006",
+          "location": "Livingston, NJ / New York, NY / Sunnyvale, CA / San Francisco, CA / Bellevue, WA / Remote",
+          "work_arrangement": "Remote",
+          "department": "Information Technology",
+          "employment_type": "",
+          "posted_at": "2026-11-16T14:14:29-05:00",
+          "compensation": "",
+          "external_id": "gh:4683042006",
+          "company": "coreweave"
+        },
+        {
+          "title": "Staff Software Engineer, Performance- Weights & Biases ",
+          "url": "https://coreweave.com/careers/job?4617013006&board=coreweave&gh_jid=4617013006",
+          "location": "San Francisco, CA / Sunnyvale, CA / Bellevue, WA / Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Technology",
+          "employment_type": "",
+          "posted_at": "2026-11-16T14:14:17-05:00",
+          "compensation": "",
+          "external_id": "gh:4617013006",
+          "company": "coreweave"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "datavant2",
+      "board_url": "https://boards.greenhouse.io/datavant2",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/datavant2/jobs",
+      "open_jobs_listed": 126,
+      "matching_jobs": 3,
+      "jobs": [
+        {
+          "title": "Senior Full Stack Engineer ",
+          "url": "https://www.datavant.com/about/careers/open-roles/job?gh_jid=4518188008",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Provider Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T13:13:32-05:00",
+          "compensation": "",
+          "external_id": "gh:4518188008",
+          "company": "datavant2"
+        },
+        {
+          "title": "Senior Software Engineer",
+          "url": "https://www.datavant.com/about/careers/open-roles/job?gh_jid=4576023008",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Provider Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T13:22:01-05:00",
+          "compensation": "",
+          "external_id": "gh:4576023008",
+          "company": "datavant2"
+        },
+        {
+          "title": "Sr Product Security Architect",
+          "url": "https://www.datavant.com/about/careers/open-roles/job?gh_jid=5449289008",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Security & IT",
+          "employment_type": "",
+          "posted_at": "2026-11-16T13:21:00-05:00",
+          "compensation": "",
+          "external_id": "gh:5449289008",
+          "company": "datavant2"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "phdata",
+      "board_url": "https://boards.greenhouse.io/phdata",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/phdata/jobs",
+      "open_jobs_listed": 29,
+      "matching_jobs": 3,
+      "jobs": [
+        {
+          "title": "Business Systems Architect",
+          "url": "https://www.phdata.io/jobs?gh_jid=8178167",
+          "location": "US - Remote",
+          "work_arrangement": "Remote",
+          "department": "Platform",
+          "employment_type": "",
+          "posted_at": "2026-11-16T15:41:19-05:00",
+          "compensation": "",
+          "external_id": "gh:8178167",
+          "company": "phdata"
+        },
+        {
+          "title": " Principal Machine Learning Solutions Architect",
+          "url": "https://www.phdata.io/jobs?gh_jid=8096391",
+          "location": "US - Remote",
+          "work_arrangement": "Remote",
+          "department": "Applied AI",
+          "employment_type": "",
+          "posted_at": "2026-11-16T15:41:19-05:00",
+          "compensation": "",
+          "external_id": "gh:8096391",
+          "company": "phdata"
+        },
+        {
+          "title": "Principal Solution Architect",
+          "url": "https://www.phdata.io/jobs?gh_jid=8081883",
+          "location": "US - Remote",
+          "work_arrangement": "Remote",
+          "department": "Managed Services",
+          "employment_type": "",
+          "posted_at": "2026-11-16T15:41:19-05:00",
+          "compensation": "",
+          "external_id": "gh:8081883",
+          "company": "phdata"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "trase",
+      "board_url": "https://boards.greenhouse.io/trase",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/trase/jobs",
+      "open_jobs_listed": 10,
+      "matching_jobs": 3,
+      "jobs": [
+        {
+          "title": "Senior/Staff DevOps Engineer, Federal",
+          "url": "https://job-boards.greenhouse.io/trase/jobs/5273070007",
+          "location": "Seattle, WA or McLean, VA (Preferred) or Remote (USA)",
+          "work_arrangement": "Remote",
+          "department": "Trase - Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:43-05:00",
+          "compensation": "",
+          "external_id": "gh:5273070007",
+          "company": "trase"
+        },
+        {
+          "title": "Senior/Staff Full Stack Software Engineer, Federal",
+          "url": "https://job-boards.greenhouse.io/trase/jobs/5273049007",
+          "location": "Seattle, WA or McLean, VA (Preferred) or Remote (USA)",
+          "work_arrangement": "Remote",
+          "department": "Trase - Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:43-05:00",
+          "compensation": "",
+          "external_id": "gh:5273049007",
+          "company": "trase"
+        },
+        {
+          "title": "Senior/Staff Software Engineer (Platform and Execution Model)",
+          "url": "https://job-boards.greenhouse.io/trase/jobs/5255658007",
+          "location": "Seattle, WA (Preferred) or McLean, VA or Remote (USA)",
+          "work_arrangement": "Remote",
+          "department": "Trase - Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:43-05:00",
+          "compensation": "",
+          "external_id": "gh:5255658007",
+          "company": "trase"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "upstart",
+      "board_url": "https://boards.greenhouse.io/upstart",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/upstart/jobs",
+      "open_jobs_listed": 75,
+      "matching_jobs": 3,
+      "jobs": [
+        {
+          "title": "Principal Software Engineer, Capital Marketplace",
+          "url": "https://careers.upstart.com/jobs?gh_jid=6708637",
+          "location": "United States | Remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering Department",
+          "employment_type": "",
+          "posted_at": "2026-11-16T18:48:25-05:00",
+          "compensation": "",
+          "external_id": "gh:6708637",
+          "company": "upstart"
+        },
+        {
+          "title": "Principal Software Engineer, Pricing Platform",
+          "url": "https://careers.upstart.com/jobs?gh_jid=8164825",
+          "location": "United States | Remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering Department",
+          "employment_type": "",
+          "posted_at": "2026-11-16T18:48:45-05:00",
+          "compensation": "",
+          "external_id": "gh:8164825",
+          "company": "upstart"
+        },
+        {
+          "title": "Senior Software Engineer, Marketplace Optimization",
+          "url": "https://careers.upstart.com/jobs?gh_jid=8056243",
+          "location": "United States | Remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering Department",
+          "employment_type": "",
+          "posted_at": "2026-11-16T18:48:58-05:00",
+          "compensation": "",
+          "external_id": "gh:8056243",
+          "company": "upstart"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "veeamsoftware",
+      "board_url": "https://boards.greenhouse.io/veeamsoftware",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/veeamsoftware/jobs",
+      "open_jobs_listed": 78,
+      "matching_jobs": 3,
+      "jobs": [
+        {
+          "title": "Principal Sales Systems Engineer",
+          "url": "https://job-boards.eu.greenhouse.io/veeamsoftware/jobs/4910109101",
+          "location": "Remote, United States",
+          "work_arrangement": "Remote",
+          "department": "Sales Managment-Americas 1009941",
+          "employment_type": "",
+          "posted_at": "2026-11-16T03:28:08-05:00",
+          "compensation": "",
+          "external_id": "gh:4910109101",
+          "company": "veeamsoftware"
+        },
+        {
+          "title": "Senior Sales Systems Engineer",
+          "url": "https://job-boards.eu.greenhouse.io/veeamsoftware/jobs/4999776101",
+          "location": "Remote, T\u00fcrkiye",
+          "work_arrangement": "Remote",
+          "department": "Regional Technical Sales EMEA 1000031",
+          "employment_type": "",
+          "posted_at": "2026-11-16T03:42:18-05:00",
+          "compensation": "",
+          "external_id": "gh:4999776101",
+          "company": "veeamsoftware"
+        },
+        {
+          "title": "Software Development Engineer III, MuleSoft",
+          "url": "https://job-boards.eu.greenhouse.io/veeamsoftware/jobs/5005406101",
+          "location": "Remote, United States",
+          "work_arrangement": "Remote",
+          "department": "Corp Tech, Enterprise Applications 1009142",
+          "employment_type": "",
+          "posted_at": "2026-11-16T03:41:15-05:00",
+          "compensation": "",
+          "external_id": "gh:5005406101",
+          "company": "veeamsoftware"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "6sense",
+      "board_url": "https://boards.greenhouse.io/6sense",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/6sense/jobs",
+      "open_jobs_listed": 23,
+      "matching_jobs": 2,
+      "jobs": [
+        {
+          "title": "Staff Security Engineer - AppSec",
+          "url": "https://boards.greenhouse.io/6sense/jobs/8368185?gh_jid=8368185",
+          "location": "United States, Remote",
+          "work_arrangement": "Remote",
+          "department": "Business Technology",
+          "employment_type": "",
+          "posted_at": "2026-11-16T03:02:27-05:00",
+          "compensation": "",
+          "external_id": "gh:8368185",
+          "company": "6sense"
+        },
+        {
+          "title": "Staff Security Engineer - SecOps & Threats",
+          "url": "https://boards.greenhouse.io/6sense/jobs/7905102?gh_jid=7905102",
+          "location": "United States, Remote",
+          "work_arrangement": "Remote",
+          "department": "Business Technology",
+          "employment_type": "",
+          "posted_at": "2026-11-16T03:01:32-05:00",
+          "compensation": "",
+          "external_id": "gh:7905102",
+          "company": "6sense"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "alpaca",
+      "board_url": "https://boards.greenhouse.io/alpaca",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/alpaca/jobs",
+      "open_jobs_listed": 46,
+      "matching_jobs": 2,
+      "jobs": [
+        {
+          "title": "Senior Full-Stack Engineer - Internal Tools",
+          "url": "https://job-boards.greenhouse.io/alpaca/jobs/6233042004",
+          "location": "Remote - North America - South America",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T09:35:26-05:00",
+          "compensation": "",
+          "external_id": "gh:6233042004",
+          "company": "alpaca"
+        },
+        {
+          "title": "Senior Software Engineer \u2013 Developer Platform",
+          "url": "https://job-boards.greenhouse.io/alpaca/jobs/6262786004",
+          "location": "Remote - Europe, Americas",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T14:45:08-05:00",
+          "compensation": "",
+          "external_id": "gh:6262786004",
+          "company": "alpaca"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "fivetran",
+      "board_url": "https://boards.greenhouse.io/fivetran",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/fivetran/jobs",
+      "open_jobs_listed": 128,
+      "matching_jobs": 2,
+      "jobs": [
+        {
+          "title": "Principal Partner Solutions Architect (GSI)",
+          "url": "https://www.fivetran.com/careers/job?gh_jid=8159614003",
+          "location": "Remote, New York, United States, AMER",
+          "work_arrangement": "Remote",
+          "department": "Sales Department",
+          "employment_type": "",
+          "posted_at": "2026-11-16T10:29:14-05:00",
+          "compensation": "",
+          "external_id": "gh:8159614003",
+          "company": "fivetran"
+        },
+        {
+          "title": "Staff Software Engineer",
+          "url": "https://www.fivetran.com/careers/job?gh_jid=8034257003",
+          "location": "Remote, New York, United States, AMER",
+          "work_arrangement": "Remote",
+          "department": "Engineering Department",
+          "employment_type": "",
+          "posted_at": "2026-11-14T03:00:34-05:00",
+          "compensation": "",
+          "external_id": "gh:8034257003",
+          "company": "fivetran"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "gametimeunited",
+      "board_url": "https://boards.greenhouse.io/gametimeunited",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/gametimeunited/jobs",
+      "open_jobs_listed": 9,
+      "matching_jobs": 2,
+      "jobs": [
+        {
+          "title": "Front End Engineer",
+          "url": "https://job-boards.greenhouse.io/gametimeunited/jobs/5265407008",
+          "location": "United States - Remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T13:20:23-05:00",
+          "compensation": "",
+          "external_id": "gh:5265407008",
+          "company": "gametimeunited"
+        },
+        {
+          "title": "Full Stack Engineer",
+          "url": "https://job-boards.greenhouse.io/gametimeunited/jobs/5265389008",
+          "location": "United States - Remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T17:32:50-05:00",
+          "compensation": "",
+          "external_id": "gh:5265389008",
+          "company": "gametimeunited"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "afresh",
+      "board_url": "https://boards.greenhouse.io/afresh",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/afresh/jobs",
+      "open_jobs_listed": 12,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Staff Data Engineer, Analytics",
+          "url": "https://job-boards.greenhouse.io/afresh/jobs/6190684004",
+          "location": "Remote, San Francisco, California, United States",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T16:40:15-05:00",
+          "compensation": "",
+          "external_id": "gh:6190684004",
+          "company": "afresh"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "aiedu",
+      "board_url": "https://boards.greenhouse.io/aiedu",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/aiedu/jobs",
+      "open_jobs_listed": 2,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Software Engineer, Part-time",
+          "url": "https://job-boards.greenhouse.io/aiedu/jobs/5237074007",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "Operations",
+          "employment_type": "",
+          "posted_at": "2026-11-16T18:08:09-05:00",
+          "compensation": "",
+          "external_id": "gh:5237074007",
+          "company": "aiedu"
+        }
+      ]
+    },
     {
       "ats": "greenhouse",
       "slug": "airbnb",
@@ -34,6 +1298,28 @@
     },
     {
       "ats": "greenhouse",
+      "slug": "andurilindustries",
+      "board_url": "https://boards.greenhouse.io/andurilindustries",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/andurilindustries/jobs",
+      "open_jobs_listed": 2494,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Systems Engineer, Army & NGC2 (Active Clearance)",
+          "url": "https://boards.greenhouse.io/andurilindustries/jobs/5275748007?gh_jid=5275748007",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "Connected Warfare : Mission Command Engineering : Software Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T21:23:01-05:00",
+          "compensation": "",
+          "external_id": "gh:5275748007",
+          "company": "andurilindustries"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
       "slug": "anthropic",
       "board_url": "https://boards.greenhouse.io/anthropic",
       "api_url": "https://boards-api.greenhouse.io/v1/boards/anthropic/jobs",
@@ -51,6 +1337,578 @@
           "compensation": "",
           "external_id": "gh:5484171008",
           "company": "anthropic"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "chronograph",
+      "board_url": "https://boards.greenhouse.io/chronograph",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/chronograph/jobs",
+      "open_jobs_listed": 9,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Software Engineer, Data Platform",
+          "url": "https://www.chronograph.pe/jobs/?gh_jid=5296856007",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T17:17:08-05:00",
+          "compensation": "",
+          "external_id": "gh:5296856007",
+          "company": "chronograph"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "datagrail",
+      "board_url": "https://boards.greenhouse.io/datagrail",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/datagrail/jobs",
+      "open_jobs_listed": 5,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Staff Software Engineer",
+          "url": "https://job-boards.greenhouse.io/datagrail/jobs/8204094003",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T15:15:21-05:00",
+          "compensation": "",
+          "external_id": "gh:8204094003",
+          "company": "datagrail"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "defcon",
+      "board_url": "https://boards.greenhouse.io/defcon",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/defcon/jobs",
+      "open_jobs_listed": 5,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Data Platform Engineer",
+          "url": "https://job-boards.greenhouse.io/defcon/jobs/5253336007",
+          "location": "Remote, USA",
+          "work_arrangement": "Remote",
+          "department": "Defcon - Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:13:43-05:00",
+          "compensation": "",
+          "external_id": "gh:5253336007",
+          "company": "defcon"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "dianahealth94",
+      "board_url": "https://boards.greenhouse.io/dianahealth94",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/dianahealth94/jobs",
+      "open_jobs_listed": 72,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Principal Engineer",
+          "url": "https://job-boards.greenhouse.io/dianahealth94/jobs/4949299008",
+          "location": "Remote (NYC, NY Based)",
+          "work_arrangement": "Remote",
+          "department": "Product",
+          "employment_type": "",
+          "posted_at": "2026-11-16T18:01:31-05:00",
+          "compensation": "",
+          "external_id": "gh:4949299008",
+          "company": "dianahealth94"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "earnin",
+      "board_url": "https://boards.greenhouse.io/earnin",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/earnin/jobs",
+      "open_jobs_listed": 20,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Staff Software Engineer - Identity & Trust",
+          "url": "https://job-boards.greenhouse.io/earnin/jobs/8335461",
+          "location": "Remote, US",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T14:03:05-05:00",
+          "compensation": "",
+          "external_id": "gh:8335461",
+          "company": "earnin"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "garnerhealth",
+      "board_url": "https://boards.greenhouse.io/garnerhealth",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/garnerhealth/jobs",
+      "open_jobs_listed": 56,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Staff Site Reliability Engineer",
+          "url": "https://job-boards.greenhouse.io/garnerhealth/jobs/6261236004",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T11:20:53-05:00",
+          "compensation": "",
+          "external_id": "gh:6261236004",
+          "company": "garnerhealth"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "gofasti",
+      "board_url": "https://boards.greenhouse.io/gofasti",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/gofasti/jobs",
+      "open_jobs_listed": 8,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "1192 - Sr. BIM Software Developer",
+          "url": "https://careers.gofasti.com/job-application/6262815004?gh_jid=6262815004",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering, Industry & Production",
+          "employment_type": "",
+          "posted_at": "2026-11-16T19:19:41-05:00",
+          "compensation": "",
+          "external_id": "gh:6262815004",
+          "company": "gofasti"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "ionq",
+      "board_url": "https://boards.greenhouse.io/ionq",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/ionq/jobs",
+      "open_jobs_listed": 60,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Staff Software Engineer",
+          "url": "https://ionq.com/job?gh_jid=6223708004",
+          "location": "Remote, US",
+          "work_arrangement": "Remote",
+          "department": "Compute - Operations",
+          "employment_type": "",
+          "posted_at": "2026-11-16T09:19:21-05:00",
+          "compensation": "",
+          "external_id": "gh:6223708004",
+          "company": "ionq"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "iovancebiotherapeutics",
+      "board_url": "https://boards.greenhouse.io/iovancebiotherapeutics",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/iovancebiotherapeutics/jobs",
+      "open_jobs_listed": 32,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "AI Product Engineer",
+          "url": "https://job-boards.greenhouse.io/iovancebiotherapeutics/jobs/5480108008",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "0050-INFORMATION TECHNOLOGY",
+          "employment_type": "",
+          "posted_at": "2026-11-16T13:56:41-05:00",
+          "compensation": "",
+          "external_id": "gh:5480108008",
+          "company": "iovancebiotherapeutics"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "kano",
+      "board_url": "https://boards.greenhouse.io/kano",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/kano/jobs",
+      "open_jobs_listed": 1,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Intermediate Cloud & Systems Engineer",
+          "url": "https://job-boards.eu.greenhouse.io/kano/jobs/5015253101",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "Development ",
+          "employment_type": "",
+          "posted_at": "2026-11-16T16:13:56-05:00",
+          "compensation": "",
+          "external_id": "gh:5015253101",
+          "company": "kano"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "karat",
+      "board_url": "https://boards.greenhouse.io/karat",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/karat/jobs",
+      "open_jobs_listed": 8,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Software Engineer (United States)",
+          "url": "https://job-boards.greenhouse.io/karat/jobs/8929563002",
+          "location": "Remote (United States - Select States)",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T13:48:54-05:00",
+          "compensation": "",
+          "external_id": "gh:8929563002",
+          "company": "karat"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "liftoff",
+      "board_url": "https://boards.greenhouse.io/liftoff",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/liftoff/jobs",
+      "open_jobs_listed": 13,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Staff Software Engineer, eCommerce",
+          "url": "https://liftoff.io/job/8383865?gh_jid=8383865",
+          "location": "United States (remote)",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:58:23-05:00",
+          "compensation": "",
+          "external_id": "gh:8383865",
+          "company": "liftoff"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "mercury",
+      "board_url": "https://boards.greenhouse.io/mercury",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/mercury/jobs",
+      "open_jobs_listed": 76,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Infrastructure Engineer",
+          "url": "https://job-boards.greenhouse.io/mercury/jobs/6221407004",
+          "location": "San Francisco, CA, New York, NY, Portland, OR, or Remote within Canada or United States",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:58:45-05:00",
+          "compensation": "",
+          "external_id": "gh:6221407004",
+          "company": "mercury"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "myriad360",
+      "board_url": "https://boards.greenhouse.io/myriad360",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/myriad360/jobs",
+      "open_jobs_listed": 58,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Principal Architect (Remote)",
+          "url": "https://boards.greenhouse.io/myriad360/jobs/8842831002?gh_jid=8842831002",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T13:30:52-05:00",
+          "compensation": "",
+          "external_id": "gh:8842831002",
+          "company": "myriad360"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "nebius",
+      "board_url": "https://boards.greenhouse.io/nebius",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/nebius/jobs",
+      "open_jobs_listed": 115,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "ML Infrastructure Engineer",
+          "url": "https://careers.nebius.com/?gh_jid=4864833101",
+          "location": "Amsterdam, Netherlands; Remote - Europe; Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Technology Product",
+          "employment_type": "",
+          "posted_at": "2026-11-13T22:31:48-05:00",
+          "compensation": "",
+          "external_id": "gh:4864833101",
+          "company": "nebius"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "netlify",
+      "board_url": "https://boards.greenhouse.io/netlify",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/netlify/jobs",
+      "open_jobs_listed": 5,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Software Engineer",
+          "url": "https://job-boards.greenhouse.io/netlify/jobs/8519325002",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "R&D",
+          "employment_type": "",
+          "posted_at": "2026-11-16T09:12:29-05:00",
+          "compensation": "",
+          "external_id": "gh:8519325002",
+          "company": "netlify"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "pinterest",
+      "board_url": "https://boards.greenhouse.io/pinterest",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/pinterest/jobs",
+      "open_jobs_listed": 137,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Staff Software Engineer, Ads Agent Infra",
+          "url": "https://www.pinterestcareers.com/jobs/?gh_jid=8328868",
+          "location": "San Francisco, CA, US; Remote, US",
+          "work_arrangement": "Remote",
+          "department": "Data Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T20:31:41-05:00",
+          "compensation": "",
+          "external_id": "gh:8328868",
+          "company": "pinterest"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "samsara",
+      "board_url": "https://boards.greenhouse.io/samsara",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/samsara/jobs",
+      "open_jobs_listed": 233,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Sr Software Engineer I/II, Operational AI",
+          "url": "https://www.samsara.com/company/careers/roles/8223641?gh_jid=8223641",
+          "location": "Remote - US",
+          "work_arrangement": "Remote",
+          "department": "Safety",
+          "employment_type": "",
+          "posted_at": "2026-11-14T12:32:27-05:00",
+          "compensation": "",
+          "external_id": "gh:8223641",
+          "company": "samsara"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "seed",
+      "board_url": "https://boards.greenhouse.io/seed",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/seed/jobs",
+      "open_jobs_listed": 5,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Frontend Engineer",
+          "url": "https://job-boards.greenhouse.io/seed/jobs/8001105003",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "Software Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T12:49:42-05:00",
+          "compensation": "",
+          "external_id": "gh:8001105003",
+          "company": "seed"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "squarespace",
+      "board_url": "https://boards.greenhouse.io/squarespace",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/squarespace/jobs",
+      "open_jobs_listed": 11,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Staff Software Engineer, Revenue Systems",
+          "url": "http://www.squarespace.com/about/careers?gh_jid=8392753",
+          "location": "New York City; Remote",
+          "work_arrangement": "Remote",
+          "department": "Domains & Applications",
+          "employment_type": "",
+          "posted_at": "2026-11-16T08:28:38-05:00",
+          "compensation": "",
+          "external_id": "gh:8392753",
+          "company": "squarespace"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "stabilityai",
+      "board_url": "https://boards.greenhouse.io/stabilityai",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/stabilityai/jobs",
+      "open_jobs_listed": 3,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Staff Software Engineer, Data ",
+          "url": "http://stability.ai/careers?gh_jid=5018185101",
+          "location": "Remote",
+          "work_arrangement": "Remote",
+          "department": "Technical",
+          "employment_type": "",
+          "posted_at": "2026-11-16T17:59:07-05:00",
+          "compensation": "",
+          "external_id": "gh:5018185101",
+          "company": "stabilityai"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "supplyhouse",
+      "board_url": "https://boards.greenhouse.io/supplyhouse",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/supplyhouse/jobs",
+      "open_jobs_listed": 22,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Principal Data Architect",
+          "url": "https://boards.greenhouse.io/supplyhouse/jobs/6142100004?gh_jid=6142100004",
+          "location": "Remote, Remote, United States",
+          "work_arrangement": "Remote",
+          "department": "IT",
+          "employment_type": "",
+          "posted_at": "2026-11-16T09:21:20-05:00",
+          "compensation": "",
+          "external_id": "gh:6142100004",
+          "company": "supplyhouse"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "tegnainc",
+      "board_url": "https://boards.greenhouse.io/tegnainc",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/tegnainc/jobs",
+      "open_jobs_listed": 80,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Fullstack Developer ",
+          "url": "https://boards.greenhouse.io/tegnainc/jobs/5293671007?gh_jid=5293671007",
+          "location": "Remote - United States",
+          "work_arrangement": "Remote",
+          "department": "Technology & Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T09:14:16-05:00",
+          "compensation": "",
+          "external_id": "gh:5293671007",
+          "company": "tegnainc"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "underdog",
+      "board_url": "https://boards.greenhouse.io/underdog",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/underdog/jobs",
+      "open_jobs_listed": 6,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Software Engineer, React Native",
+          "url": "https://job-boards.greenhouse.io/underdog/jobs/4720343005",
+          "location": "United States/Remote",
+          "work_arrangement": "Remote",
+          "department": "Engineering",
+          "employment_type": "",
+          "posted_at": "2026-11-16T10:08:03-05:00",
+          "compensation": "",
+          "external_id": "gh:4720343005",
+          "company": "underdog"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "vectara",
+      "board_url": "https://boards.greenhouse.io/vectara",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/vectara/jobs",
+      "open_jobs_listed": 4,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Platform Engineer",
+          "url": "https://job-boards.greenhouse.io/vectara/jobs/5165682008",
+          "location": "US Remote - Bay Area Preferred",
+          "work_arrangement": "Remote",
+          "department": "Platform Engineering and ML",
+          "employment_type": "",
+          "posted_at": "2026-11-16T01:00:01-05:00",
+          "compensation": "",
+          "external_id": "gh:5165682008",
+          "company": "vectara"
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "slug": "zocdoc",
+      "board_url": "https://boards.greenhouse.io/zocdoc",
+      "api_url": "https://boards-api.greenhouse.io/v1/boards/zocdoc/jobs",
+      "open_jobs_listed": 50,
+      "matching_jobs": 1,
+      "jobs": [
+        {
+          "title": "Senior Staff Security Engineer, Vulnerability Management",
+          "url": "https://job-boards.greenhouse.io/zocdoc/jobs/8060755",
+          "location": "USA Remote",
+          "work_arrangement": "Remote",
+          "department": "Legal",
+          "employment_type": "",
+          "posted_at": "2026-11-16T03:01:30-05:00",
+          "compensation": "",
+          "external_id": "gh:8060755",
+          "company": "zocdoc"
         }
       ]
     }

@@ -1,7 +1,32 @@
 {
   "ats": "join",
-  "generated_at_utc": "2026-11-17 02:55:08",
+  "generated_at_utc": "2026-11-17 16:54:59",
   "usa_only": true,
-  "count": 0,
-  "boards": []
+  "count": 3,
+  "boards": [
+    {
+      "ats": "join",
+      "slug": "qiibee",
+      "board_url": "https://join.com/companies/qiibee",
+      "api_url": "https://join.com/candidate-api/graphql",
+      "open_jobs": 4,
+      "company_id": 299
+    },
+    {
+      "ats": "join",
+      "slug": "3brain",
+      "board_url": "https://join.com/companies/3brain",
+      "api_url": "https://join.com/candidate-api/graphql",
+      "open_jobs": 1,
+      "company_id": 154
+    },
+    {
+      "ats": "join",
+      "slug": "uniplex",
+      "board_url": "https://join.com/companies/uniplex",
+      "api_url": "https://join.com/candidate-api/graphql",
+      "open_jobs": 1,
+      "company_id": 116
+    }
+  ]
 }
