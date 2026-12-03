@@ -13,7 +13,19 @@ from bs4 import BeautifulSoup
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from sources.ats_direct import load_icims_sitemap
+from sources.ats_direct import (
+    JOIN_FILE,
+    JOIN_GRAPHQL_URL,
+    JOIN_WORKERS,
+    _join_format_location,
+    _join_graphql_page,
+    _load_join_company_ids,
+    _save_join_company_ids,
+    harvest_join_sitemap,
+    load_icims_sitemap,
+    resolve_join_company_id,
+    sync_join_company_ids,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -113,12 +125,6 @@ RESERVED_SLUGS = {
     "companies",
     "careers",
     "en-us",
-    "en-gb",
-    "fr-fr",
-    "de-de",
-    "es-es",
-    "pt-br",
-    "ja-jp",
 }
 
 WORKDAY_LOCALE_RE = re.compile(r"^[a-z]{2}(-[A-Za-z]{2,4})?$")
@@ -154,6 +160,7 @@ class VerifiedBoard:
     board_url: str
     api_url: str
     open_jobs: int
+    company_id: int | None = None
 
 
 def is_us_location(location: str = "", country_code: str = "") -> bool:
@@ -296,15 +303,23 @@ def count_us_jobs(ats: str, jobs: list) -> int:
         elif ats == "workday":
             loc = j.get("locationsText") or ""
         elif ats == "join":
-            loc = j.get("location") or j.get("city") or ""
-            workplace = j.get("workplace")
-            if not loc and isinstance(workplace, dict):
-                loc = workplace.get("location") or ""
-            if isinstance(loc, dict):
-                country = loc.get("country") or loc.get("countryCode") or ""
-                loc = ", ".join(
-                    filter(None, [loc.get("city"), loc.get("state"), country])
-                )
+            # GraphQL publicJobs shape (preferred)
+            if isinstance(j.get("city"), dict) or j.get("workplaceType"):
+                loc, country, is_remote = _join_format_location(j)
+                if is_remote and not loc and not country:
+                    n += 1
+                    continue
+            else:
+                # Legacy __NEXT_DATA__ shape
+                loc = j.get("location") or j.get("city") or ""
+                workplace = j.get("workplace")
+                if not loc and isinstance(workplace, dict):
+                    loc = workplace.get("location") or ""
+                if isinstance(loc, dict):
+                    country = loc.get("country") or loc.get("countryCode") or ""
+                    loc = ", ".join(
+                        filter(None, [loc.get("city"), loc.get("state"), country])
+                    )
         elif ats == "paylocity":
             loc = j.get("LocationName") or j.get("Location") or ""
             country = j.get("Country") or ""
@@ -612,6 +627,19 @@ def harvest_all_slugs(
     harvested: dict[str, set[str]] = {ats: set() for ats in patterns}
 
     for ats, url_patterns in patterns.items():
+        print(f"\n[Harvesting {ats.upper()}]")
+
+        # JOIN: company directory comes from Join's own sitemap, not CDX
+        if ats == "join":
+            try:
+                slugs = harvest_join_sitemap(session)
+                harvested[ats].update(slugs)
+                print(f"  Sitemap: {len(slugs)} company slug(s)")
+                sync_join_company_ids(session, slugs=slugs, workers=JOIN_WORKERS)
+            except Exception as e:
+                print(f"  ! JOIN sitemap harvest failed: {e}")
+            continue
+
         ats_cap = ATS_MAX_CDX_PAGES.get(ats)
         if max_pages_per_pattern is not None and ats_cap is not None:
             page_limit: int | None = min(max_pages_per_pattern, ats_cap)
@@ -621,7 +649,6 @@ def harvest_all_slugs(
             page_limit = max_pages_per_pattern
 
         most_recent = ats == "greenhouse"
-        print(f"\n[Harvesting {ats.upper()}]")
         if page_limit is not None:
             print(
                 f"  Cap: {page_limit} CDX page(s)"
@@ -688,17 +715,20 @@ def _maybe_us_board(
     jobs: list,
     usa_only: bool,
     fallback_total: int | None = None,
+    company_id: int | None = None,
 ) -> VerifiedBoard | None:
     if not jobs and not fallback_total:
         return None
     if not usa_only:
         total = fallback_total if fallback_total is not None else len(jobs)
-        return VerifiedBoard(ats, slug, board_url, api_url, total) if total else None
+        if not total:
+            return None
+        return VerifiedBoard(ats, slug, board_url, api_url, total, company_id=company_id)
 
     us_count = count_us_jobs(ats, jobs) if jobs else 0
     if us_count <= 0:
         return None
-    return VerifiedBoard(ats, slug, board_url, api_url, us_count)
+    return VerifiedBoard(ats, slug, board_url, api_url, us_count, company_id=company_id)
 
 
 def _verify_single_board_once(
@@ -853,25 +883,23 @@ def _verify_single_board_once(
 
         elif ats == "join":
             board_url = f"https://join.com/companies/{slug}"
-            r = session.get(board_url, timeout=12)
-            if r.status_code in (429, 500, 502, 503, 504):
-                r.raise_for_status()
-            if r.status_code == 200:
-                soup = BeautifulSoup(r.text, "html.parser")
-                next_script = soup.find("script", id="__NEXT_DATA__")
-                if next_script and next_script.string:
-                    data = json.loads(next_script.string)
-                    page_props = data.get("props", {}).get("pageProps", {})
-                    jobs = (
-                        page_props.get("jobs")
-                        or (page_props.get("company") or {}).get("jobs")
-                        or []
-                    )
-                    if isinstance(jobs, dict):
-                        jobs = jobs.get("items") or jobs.get("data") or []
-                    return _maybe_us_board(
-                        ats, slug, board_url, board_url, jobs, usa_only
-                    )
+            company_id = resolve_join_company_id(session, slug)
+            if not company_id:
+                return None
+            payload = _join_graphql_page(session, company_id, page=1)
+            public_jobs = ((payload.get("data") or {}).get("publicJobs")) or {}
+            jobs = public_jobs.get("items") or []
+            if not isinstance(jobs, list):
+                jobs = []
+            return _maybe_us_board(
+                ats,
+                slug,
+                board_url,
+                JOIN_GRAPHQL_URL,
+                jobs,
+                usa_only,
+                company_id=company_id,
+            )
 
         elif ats == "paylocity":
             # Paylocity recruiting is predominantly US payroll customers
@@ -888,6 +916,15 @@ def _verify_single_board_once(
                         ats, slug, board_url, board_url, jobs, usa_only
                     )
 
+        elif ats == "workable":
+            board_url = f"https://{slug}.workable.com/jobs"
+            r = session.get(board_url, timeout=12)
+            if r.status_code in (429, 500, 502, 503, 504):
+                r.raise_for_status()
+            if r.status_code == 200:
+                soup = BeautifulSoup(r.text, "html.parser")
+                jobs = soup.find_all("div", class_="job-listing")
+                return _maybe_us_board(ats, slug, board_url, board_url, jobs, usa_only)
     except requests.HTTPError:
         raise  # let per-slug retry handle transient HTTP errors
     except Exception:
@@ -907,14 +944,18 @@ def verify_all_boards(
         subset = slugs[:max_per_ats] if max_per_ats else slugs
         tasks.extend((ats, slug) for slug in subset)
 
+    # JOIN shares one GraphQL rate limit; keep its pool smaller.
+    only_join = bool(tasks) and all(ats == "join" for ats, _ in tasks)
+    effective_workers = JOIN_WORKERS if only_join else workers
+
     scope = "USA-only" if usa_only else "global"
     print(
         f"\nVerifying {len(tasks)} candidate boards ({scope}) "
-        f"across {workers} threads..."
+        f"across {effective_workers} threads..."
     )
     verified: list[VerifiedBoard] = []
 
-    with ThreadPoolExecutor(max_workers=workers) as pool:
+    with ThreadPoolExecutor(max_workers=effective_workers) as pool:
         futures = {
             pool.submit(verify_single_board, session, ats, slug, usa_only): (ats, slug)
             for ats, slug in tasks
@@ -925,6 +966,31 @@ def verify_all_boards(
                 verified.append(result)
 
     return sorted(verified, key=lambda b: (b.ats, -b.open_jobs, b.slug))
+
+
+def _board_dict(board: VerifiedBoard) -> dict:
+    data = asdict(board)
+    if data.get("company_id") is None:
+        data.pop("company_id", None)
+    return data
+
+
+def _refresh_join_id_cache_from_boards(boards: list[dict]) -> None:
+    """Merge verified JOIN company_ids into JOIN_FILE (keep other cached slugs)."""
+    cache = _load_join_company_ids()
+    changed = False
+    for board in boards:
+        if board.get("ats") != "join":
+            continue
+        slug = board.get("slug")
+        company_id = board.get("company_id")
+        if isinstance(slug, str) and isinstance(company_id, int) and company_id > 0:
+            if cache.get(slug) != company_id:
+                cache[slug] = company_id
+                changed = True
+    if changed or not JOIN_FILE.exists():
+        rows = [{"slug": slug, "id": cid} for slug, cid in cache.items()]
+        _save_join_company_ids(rows)
 
 
 def ats_file_path(ats: str) -> Path:
@@ -1145,7 +1211,8 @@ def main():
     verified_boards = verify_all_boards(
         session, raw_slugs, max_per_ats=None, workers=20, usa_only=usa_only
     )
-    new_boards = [asdict(b) for b in verified_boards]
+    new_boards = [_board_dict(b) for b in verified_boards]
+    _refresh_join_id_cache_from_boards(new_boards)
 
     counts = save_boards(new_boards, ats_filter=ats_filter, usa_only=usa_only)
 

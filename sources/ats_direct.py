@@ -1,5 +1,8 @@
+import html as html_lib
 import json
 import re
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -7,7 +10,6 @@ from typing import Any
 from urllib.parse import unquote
 
 import requests
-from bs4 import BeautifulSoup
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -20,12 +22,81 @@ ICIMS_JOB_URL_RE = re.compile(
     re.IGNORECASE,
 )
 
+# ============================================================
+# JOIN (company list from Join's own sitemap)
+# ============================================================
+#
+# Join publishes its company directory:
+#   https://join.com/companies/sitemap.xml  (listed in robots.txt)
+# so the company list is read fresh on every run, not from a file.
+#
+# The jobs come from the public GraphQL endpoint that the careers page itself
+# calls (query publicJobs). It needs the numeric company id, which only the
+# careers page shows (__NEXT_DATA__). The id does not change, so it is kept in
+# JOIN_FILE and read again only for companies that are new in the sitemap. A
+# failed lookup is not stored and is tried again on the next run. Companies
+# that left the sitemap are dropped from it. The company name comes with the
+# jobs, so it is always current.
+#
+# JOIN_FILE is a JSON array with one {"slug", "id"} object per line, sorted by
+# slug, so a daily diff shows only the companies that came or went.
+#
+# The GraphQL endpoint rate-limits all clients together: about 100 requests in
+# a burst, then every request is refused for a few seconds; about ten requests
+# a second hold. A refusal is an HTTP 200 with a GraphQL error whose
+# extensions.code is TOO_MANY_REQUESTS. All join.com requests (sitemap,
+# careers pages, GraphQL) go through one shared limiter, and a refusal pauses
+# every worker, not only the one that got it.
+
+JOIN_SITEMAP_URL = "https://join.com/companies/sitemap.xml"
+JOIN_GRAPHQL_URL = "https://join.com/candidate-api/graphql"
+JOIN_WORKERS = 4
+JOIN_REQUESTS_PER_SECOND = 10
+# Backoff after a refusal: 2, 4, 8, 16, 16 seconds. It outlasts the refusal
+# window even when several workers wait on it at once.
+JOIN_RETRIES = 5
+JOIN_BACKOFF_BASE = 2.0
+JOIN_BACKOFF_MAX = 16.0
+# The server caps pageSize at 100.
+JOIN_PAGE_SIZE = 100
+# Safety cap on pagination, whatever pageInfo.pageCount says.
+JOIN_MAX_PAGES = 50
+JOIN_RATE_LIMIT_CODE = "TOO_MANY_REQUESTS"
+JOIN_INTER_PAGE_DELAY = 0.25
+
+JOIN_PUBLIC_JOBS_QUERY = """query PublicJobsList($input: PublicJobsQueryInput!) {
+  publicJobs(input: $input) {
+    items {
+      id
+      title
+      createdAt
+      workplaceType
+      remoteType
+      remoteRegion { name }
+      city { cityName countryName }
+      country { name }
+      company { name }
+    }
+    pageInfo { pageCount }
+  }
+}"""
+
+_JOIN_SLUG_RE = re.compile(r"^https://join\.com/companies/([^/?#]+)/?$")
+_JOIN_NEXT_DATA_RE = re.compile(
+    r"<script[^>]+__NEXT_DATA__[^>]*>([\s\S]*?)</script>", re.IGNORECASE
+)
+_JOIN_URLSET_RE = re.compile(r"<urlset\b[^>]*/>|<urlset\b[^>]*>[\s\S]*</urlset\s*>", re.IGNORECASE)
+_JOIN_LOC_RE = re.compile(r"<loc>\s*([^<]+?)\s*</loc>", re.IGNORECASE)
+_JOIN_RATE_LIMIT_RE = re.compile(r"too many requests", re.IGNORECASE)
+_JOIN_WORKPLACE = {"ONSITE": "On-site", "HYBRID": "Hybrid", "REMOTE": "Remote"}
+
 SOURCE_NAME = "ATS Direct (Ashby/GH/Lever/SR/Workday)"
 REQUIRES_BROWSER = False
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 LEGACY_SLUGS_FILE = BASE_DIR / "ats_slugs.json"
+JOIN_FILE = DATA_DIR / "join_company_ids.json"
 
 # --- TUNING & FILTERING CONFIGURATION ---
 MAX_BOARDS_PER_ATS: int | None = None
@@ -626,48 +697,382 @@ def _fetch_icims_board(session: requests.Session, board: dict, seen_urls: set[st
     return posts
 
 
+class _JoinRateLimiter:
+    """Thread-safe spacing (~JOIN_REQUESTS_PER_SECOND) plus a shared cooldown."""
+
+    def __init__(self, requests_per_second: float = JOIN_REQUESTS_PER_SECOND) -> None:
+        self._lock = threading.Lock()
+        self._min_interval = 1.0 / max(requests_per_second, 0.1)
+        self._next_ok = 0.0
+        self._cooldown_until = 0.0
+
+    def wait(self) -> None:
+        with self._lock:
+            now = time.monotonic()
+            target = max(now, self._next_ok, self._cooldown_until)
+            delay = target - now
+            self._next_ok = target + self._min_interval
+        if delay > 0:
+            time.sleep(delay)
+
+    def cooldown(self, seconds: float) -> None:
+        with self._lock:
+            self._cooldown_until = max(self._cooldown_until, time.monotonic() + seconds)
+
+
+_JOIN_LIMITER = _JoinRateLimiter()
+
+
+def _join_request(
+    session: requests.Session,
+    method: str,
+    url: str,
+    **kwargs: Any,
+) -> requests.Response:
+    """All join.com HTTP goes through the shared limiter."""
+    _JOIN_LIMITER.wait()
+    return session.request(method, url, timeout=kwargs.pop("timeout", 30), **kwargs)
+
+
+def _join_is_rate_limited(payload: dict | None) -> bool:
+    if not isinstance(payload, dict):
+        return False
+    errors = payload.get("errors")
+    if not isinstance(errors, list) or not errors:
+        return False
+    err = errors[0] if isinstance(errors[0], dict) else {}
+    code = (err.get("extensions") or {}).get("code") if isinstance(err.get("extensions"), dict) else None
+    message = str(err.get("message") or "")
+    return code == JOIN_RATE_LIMIT_CODE or bool(_JOIN_RATE_LIMIT_RE.search(message))
+
+
+def _join_backoff_seconds(attempt: int) -> float:
+    # attempt is 1-based: 2, 4, 8, 16, 16
+    return min(JOIN_BACKOFF_BASE * (2 ** (attempt - 1)), JOIN_BACKOFF_MAX)
+
+
+def parse_join_sitemap(xml: str) -> list[str]:
+    """Company slugs from join.com's company sitemap, document order, each once."""
+    if not isinstance(xml, str) or not _JOIN_URLSET_RE.search(xml):
+        raise ValueError("join: company sitemap has no complete <urlset> element")
+
+    slugs: list[str] = []
+    seen: set[str] = set()
+    locs = 0
+    for match in _JOIN_LOC_RE.finditer(xml):
+        locs += 1
+        loc = html_lib.unescape(match.group(1).strip())
+        slug_m = _JOIN_SLUG_RE.match(loc)
+        if not slug_m:
+            continue
+        slug = slug_m.group(1)
+        if slug in seen:
+            continue
+        seen.add(slug)
+        slugs.append(slug)
+
+    url_count = len(re.findall(r"<url\b", xml, flags=re.IGNORECASE))
+    if (url_count > 0 or locs > 0) and not slugs:
+        raise ValueError(
+            f"join: company sitemap has {url_count} <url> and {locs} <loc> "
+            "entries but no company page among them"
+        )
+    return slugs
+
+
+def harvest_join_sitemap(session: requests.Session) -> list[str]:
+    r = _join_request(session, "GET", JOIN_SITEMAP_URL)
+    r.raise_for_status()
+    return parse_join_sitemap(r.text)
+
+
+def _join_company_id_from_html(page_html: str) -> int | None:
+    """Numeric company id from careers-page __NEXT_DATA__ (pageData or initialState)."""
+    match = _JOIN_NEXT_DATA_RE.search(page_html or "")
+    if not match:
+        return None
+    try:
+        next_data = json.loads(match.group(1))
+    except json.JSONDecodeError:
+        return None
+
+    page_props = (next_data.get("props") or {}).get("pageProps") or {}
+    blob = page_props.get("pageData") or page_props.get("initialState") or page_props
+    company = blob.get("company") if isinstance(blob, dict) else None
+    if not isinstance(company, dict):
+        company = page_props.get("company") if isinstance(page_props.get("company"), dict) else None
+    if not isinstance(company, dict):
+        return None
+    company_id = company.get("id")
+    if isinstance(company_id, int) and company_id > 0:
+        return company_id
+    if isinstance(company_id, str) and company_id.isdigit():
+        return int(company_id)
+    return None
+
+
+def _load_join_company_ids() -> dict[str, int]:
+    if not JOIN_FILE.exists():
+        return {}
+    try:
+        data = json.loads(JOIN_FILE.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {}
+    out: dict[str, int] = {}
+    if isinstance(data, list):
+        for row in data:
+            if not isinstance(row, dict):
+                continue
+            slug = row.get("slug")
+            company_id = row.get("id")
+            if isinstance(slug, str) and slug and isinstance(company_id, int) and company_id > 0:
+                out[slug] = company_id
+    elif isinstance(data, dict):
+        for slug, company_id in data.items():
+            if isinstance(slug, str) and isinstance(company_id, int) and company_id > 0:
+                out[slug] = company_id
+    return out
+
+
+def _save_join_company_ids(rows: list[dict[str, Any]]) -> None:
+    """Write JSON array sorted by slug, one object per line for clean diffs."""
+    cleaned = sorted(
+        (
+            {"slug": r["slug"], "id": int(r["id"])}
+            for r in rows
+            if isinstance(r, dict) and r.get("slug") and int(r.get("id") or 0) > 0
+        ),
+        key=lambda r: r["slug"],
+    )
+    JOIN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    if not cleaned:
+        JOIN_FILE.write_text("[]\n", encoding="utf-8")
+        return
+    body = ",\n".join(json.dumps(row, separators=(",", ": ")) for row in cleaned)
+    JOIN_FILE.write_text("[\n" + body + "\n]\n", encoding="utf-8")
+
+
+def resolve_join_company_id(
+    session: requests.Session,
+    slug: str,
+    cache: dict[str, int] | None = None,
+) -> int | None:
+    """Return cached id or look up careers __NEXT_DATA__. Failed lookups are not stored."""
+    if cache is not None and slug in cache:
+        return cache[slug]
+    known = cache if cache is not None else _load_join_company_ids()
+    if slug in known:
+        return known[slug]
+
+    r = _join_request(session, "GET", f"https://join.com/companies/{slug}", allow_redirects=False)
+    if r.status_code in (404, 410):
+        return None
+    if r.status_code in (301, 302, 303, 307, 308):
+        return None
+    if r.status_code != 200:
+        return None
+    company_id = _join_company_id_from_html(r.text)
+    if company_id and cache is not None:
+        cache[slug] = company_id
+    return company_id
+
+
+def sync_join_company_ids(
+    session: requests.Session,
+    slugs: list[str] | None = None,
+    workers: int = JOIN_WORKERS,
+) -> list[dict[str, int]]:
+    """
+    Refresh JOIN_FILE from the sitemap: resolve missing ids, drop departed slugs.
+    Failed lookups are omitted and retried on a later run.
+    """
+    sitemap_slugs = slugs if slugs is not None else harvest_join_sitemap(session)
+    cache = _load_join_company_ids()
+    sitemap_set = set(sitemap_slugs)
+
+    # Drop companies that left the sitemap
+    cache = {slug: cid for slug, cid in cache.items() if slug in sitemap_set}
+
+    missing = [slug for slug in sitemap_slugs if slug not in cache]
+    if missing:
+        print(f"  JOIN: resolving company ids for {len(missing)} new slug(s)...")
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {
+                pool.submit(resolve_join_company_id, session, slug, cache): slug
+                for slug in missing
+            }
+            for future in as_completed(futures):
+                slug = futures[future]
+                try:
+                    company_id = future.result()
+                except Exception:
+                    continue
+                if company_id:
+                    cache[slug] = company_id
+
+    rows = [{"slug": slug, "id": cache[slug]} for slug in sitemap_slugs if slug in cache]
+    _save_join_company_ids(rows)
+    print(f"  JOIN: id cache has {len(rows)} companies ({JOIN_FILE.name})")
+    return rows
+
+
+def _join_format_location(job: dict) -> tuple[str, str, bool]:
+    """
+    Return (location_text, country_for_filter, is_remote).
+    Remote postings use region/country/worldwide; city is the company default and omitted.
+    """
+    city_obj = job.get("city") if isinstance(job.get("city"), dict) else {}
+    country_obj = job.get("country") if isinstance(job.get("country"), dict) else {}
+    city = str(city_obj.get("cityName") or "").strip()
+    country = (
+        str(country_obj.get("name") or "").strip()
+        or str(city_obj.get("countryName") or "").strip()
+    )
+    workplace = str(job.get("workplaceType") or "").upper()
+    remote_type = str(job.get("remoteType") or "").upper()
+    region_obj = job.get("remoteRegion") if isinstance(job.get("remoteRegion"), dict) else {}
+    region = str(region_obj.get("name") or "").strip()
+
+    if workplace == "REMOTE":
+        # Company city/country on remote ads is HQ, not a hiring restriction.
+        if remote_type == "ANYWHERE":
+            return "Remote (worldwide)", "", True
+        if remote_type == "REGION":
+            location = f"Remote ({region})" if region else "Remote"
+            return location, "", True
+        # remoteType COUNTRY (or unset): scope is the country field
+        location = f"Remote ({country})" if country else "Remote"
+        return location, country, True
+
+    place = ", ".join(p for p in (city, country) if p)
+    if workplace == "HYBRID":
+        location = f"{place} (hybrid)" if place else "Hybrid"
+        return location, country, False
+    return place, country, False
+
+
+def _join_graphql_page(
+    session: requests.Session,
+    company_id: int,
+    page: int,
+    page_size: int = JOIN_PAGE_SIZE,
+) -> dict:
+    """POST one publicJobs page; retries shared TOO_MANY_REQUESTS with global cooldown."""
+    body = {
+        "operationName": "PublicJobsList",
+        "query": JOIN_PUBLIC_JOBS_QUERY,
+        "variables": {
+            "input": {
+                "companyId": company_id,
+                "paginationPage": {"page": page, "pageSize": page_size},
+                "filters": {},
+            }
+        },
+    }
+    last_error: Exception | None = None
+    for attempt in range(1, JOIN_RETRIES + 1):
+        r = _join_request(
+            session,
+            "POST",
+            JOIN_GRAPHQL_URL,
+            headers={"Content-Type": "application/json"},
+            json=body,
+            allow_redirects=False,
+        )
+        if r.status_code != 200:
+            last_error = requests.HTTPError(f"join: GraphQL HTTP {r.status_code}", response=r)
+            if attempt < JOIN_RETRIES and r.status_code in (429, 500, 502, 503, 504):
+                wait = _join_backoff_seconds(attempt)
+                _JOIN_LIMITER.cooldown(wait)
+                time.sleep(wait)
+                continue
+            raise last_error
+
+        try:
+            payload = r.json()
+        except ValueError as e:
+            raise ValueError("join: GraphQL response is not JSON") from e
+
+        if _join_is_rate_limited(payload):
+            wait = _join_backoff_seconds(attempt)
+            _JOIN_LIMITER.cooldown(wait)
+            if attempt < JOIN_RETRIES:
+                time.sleep(wait)
+                continue
+            raise RuntimeError("join: TOO_MANY_REQUESTS after retries")
+
+        if isinstance(payload.get("errors"), list) and payload["errors"]:
+            msg = payload["errors"][0].get("message") if isinstance(payload["errors"][0], dict) else "unknown"
+            raise RuntimeError(f"join: publicJobs failed: {msg}")
+
+        return payload
+
+    raise last_error or RuntimeError("join: GraphQL request failed")
+
+
+def _join_graphql_jobs(
+    session: requests.Session,
+    company_id: int,
+    max_pages: int = JOIN_MAX_PAGES,
+) -> list[dict]:
+    """Paginate publicJobs for one company (fails closed on partial board errors)."""
+    all_items: list[dict] = []
+    reported_page_count = 1
+    page = 1
+    while page <= min(reported_page_count, max_pages):
+        if page > 1:
+            time.sleep(JOIN_INTER_PAGE_DELAY)
+        payload = _join_graphql_page(session, company_id, page)
+        public_jobs = ((payload.get("data") or {}).get("publicJobs")) or {}
+        items = public_jobs.get("items")
+        if not isinstance(items, list):
+            raise RuntimeError("join: publicJobs response has no items array")
+        page_count = (public_jobs.get("pageInfo") or {}).get("pageCount")
+        if not isinstance(page_count, int) or page_count < 0:
+            raise RuntimeError(
+                f"join: publicJobs response has no valid pageInfo.pageCount (got {page_count!r})"
+            )
+        if items and page_count < page:
+            raise RuntimeError(
+                f"join: publicJobs page {page} has {len(items)} jobs but pageInfo.pageCount is {page_count}"
+            )
+        all_items.extend(j for j in items if isinstance(j, dict))
+        reported_page_count = page_count
+        page += 1
+    return all_items
+
+
 def _fetch_join_board(session: requests.Session, board: dict, seen_urls: set[str], cutoff: datetime) -> list[JobPost]:
     slug = board["slug"]
-    board_url = f"https://join.com/companies/{slug}"
-    r = session.get(board_url, timeout=15)
-    if r.status_code != 200:
+    company_id = board.get("company_id")
+    if not isinstance(company_id, int) or company_id <= 0:
+        company_id = resolve_join_company_id(session, slug)
+    if not company_id:
         return []
 
-    soup = BeautifulSoup(r.text, "html.parser")
-    next_script = soup.find("script", id="__NEXT_DATA__")
-    if not next_script or not next_script.string:
+    try:
+        jobs = _join_graphql_jobs(session, company_id)
+    except Exception:
         return []
-
-    data = json.loads(next_script.string)
-    page_props = data.get("props", {}).get("pageProps", {})
-    company_obj = page_props.get("company") or {}
-    company_name = company_obj.get("name") or slug
-    jobs = page_props.get("jobs") or company_obj.get("jobs") or []
-    if isinstance(jobs, dict):
-        jobs = jobs.get("items") or jobs.get("data") or []
 
     posts: list[JobPost] = []
     for j in jobs:
-        if not isinstance(j, dict):
+        job_id = j.get("id")
+        if not isinstance(job_id, int):
             continue
-        job_id = str(j.get("id") or "")
-        job_slug = j.get("slug") or job_id
-        url = j.get("url") or f"https://join.com/companies/{slug}/{job_slug}"
-        title = j.get("title") or ""
-        created = j.get("createdAt") or j.get("publishedAt") or ""
-        loc_obj = j.get("location") or {}
-        location = (
-            loc_obj.get("city") or loc_obj.get("name") or ""
-            if isinstance(loc_obj, dict)
-            else str(loc_obj)
-        )
-        country = loc_obj.get("countryCode") or loc_obj.get("country") or "" if isinstance(loc_obj, dict) else ""
-        workplace = str(j.get("workplaceType") or "")
-        is_remote = workplace.upper() == "REMOTE" or bool(j.get("isRemote"))
+        title = str(j.get("title") or "").strip()
+        if not title:
+            continue
+        url = f"https://join.com/companies/{slug}/{job_id}"
+        created = j.get("createdAt") or ""
+        location, country, is_remote = _join_format_location(j)
+        company_obj = j.get("company") if isinstance(j.get("company"), dict) else {}
+        company_name = str(company_obj.get("name") or "").strip() or slug
+        workplace = str(j.get("workplaceType") or "").upper()
+        work_arrangement = _JOIN_WORKPLACE.get(workplace) or _infer_work_mode(location, is_remote)
 
         if (
-            not url
-            or url in seen_urls
+            url in seen_urls
             or not _matches_role_filter(title)
             or not _is_recent(created, cutoff)
             or not _is_us_eligible(location, country_code=country, is_remote=is_remote)
@@ -682,10 +1087,8 @@ def _fetch_join_board(session: requests.Session, board: dict, seen_urls: set[str
                 company=company_name,
                 url=url,
                 location=location or ("Remote" if is_remote else ""),
-                work_arrangement=_infer_work_mode(location, is_remote),
-                employment_type=str(j.get("employmentType") or ""),
+                work_arrangement=work_arrangement,
                 posted_at=_format_iso(created),
-                tags=str((j.get("category") or {}).get("name", "")) if isinstance(j.get("category"), dict) else "",
             )
         )
     return posts
