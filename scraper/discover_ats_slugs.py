@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from config_loader import emit_result_json, load_config
 from sources.ats_direct import (
     JOIN_FILE,
     JOIN_GRAPHQL_URL,
@@ -1174,7 +1175,21 @@ def main():
         action="store_true",
         help="Disable USA-only filtering (keep non-US boards too)",
     )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Optional JSON filter/settings file (used by Laravel PythonRunner)",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Write discovered boards JSON to a dedicated output file",
+    )
     args = parser.parse_args()
+
+    config = load_config(args.config)
 
     consolidated = consolidate_slug_dirs_into_ats_files()
     migrated = migrate_legacy_slugs_file()
@@ -1188,7 +1203,9 @@ def main():
 
     ats_filter = args.ats  # None = all
     max_pages = args.max_pages if args.max_pages is not None else MAX_CDX_PAGES_PER_PATTERN
-    usa_only = USA_ONLY and not args.include_global
+    cfg_usa_only = config.get("usa_only")
+    usa_only = (bool(cfg_usa_only) if cfg_usa_only is not None else USA_ONLY) and not args.include_global
+    workers = int(config.get("max_workers") or 20)
 
     if ats_filter:
         print(f"Discovering only: {', '.join(ats_filter)}")
@@ -1215,18 +1232,54 @@ def main():
         print(f"  - {ats}: {len(slugs)} unique board identifiers")
 
     verified_boards = verify_all_boards(
-        session, raw_slugs, max_per_ats=None, workers=20, usa_only=usa_only
+        session, raw_slugs, max_per_ats=None, workers=workers, usa_only=usa_only
     )
     new_boards = [_board_dict(b) for b in verified_boards]
     _refresh_join_id_cache_from_boards(new_boards)
 
-    counts = save_boards(new_boards, ats_filter=ats_filter, usa_only=usa_only)
+    if args.output is not None:
+        sorted_boards = sorted(
+            new_boards,
+            key=lambda b: (b.get("ats") or "", -int(b.get("open_jobs") or 0), b.get("slug") or ""),
+        )
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(
+            json.dumps(
+                {
+                    "ats": ats_filter[0] if ats_filter and len(ats_filter) == 1 else "multiple",
+                    "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
+                    "usa_only": usa_only,
+                    "count": len(sorted_boards),
+                    "boards": sorted_boards,
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        print(f"\nWrote {len(sorted_boards)} boards to {args.output}")
+        output_paths = [str(args.output)]
+    else:
+        counts = save_boards(new_boards, ats_filter=ats_filter, usa_only=usa_only)
+        print(f"\nSaved one JSON per ATS under {DATA_DIR}/:")
+        output_paths = []
+        for ats in ATS_KEYS:
+            if ats_filter and ats not in ats_filter:
+                continue
+            print(f"  - {ats_file_path(ats).name}: {counts.get(ats, 0)} boards")
+            output_paths.append(str(ats_file_path(ats)))
 
-    print(f"\nSaved one JSON per ATS under {DATA_DIR}/:")
-    for ats in ATS_KEYS:
-        if ats_filter and ats not in ats_filter:
-            continue
-        print(f"  - {ats_file_path(ats).name}: {counts.get(ats, 0)} boards")
+    emit_result_json(
+        {
+            "type": "discover_ats",
+            "ats": ats_filter or list(ATS_KEYS),
+            "items_scanned": sum(len(s) for s in raw_slugs.values()),
+            "boards_discovered": len(new_boards),
+            "jobs_found": 0,
+            "output_paths": output_paths,
+            "errors": [],
+        }
+    )
 
 
 if __name__ == "__main__":

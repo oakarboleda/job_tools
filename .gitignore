@@ -2,18 +2,31 @@
 credentials.json
 authorized_user.json
 .env
+scraper/.env
 
 # JetBrains IDE
 .idea/
 
-
 # Playwright persistent session cookies
 .pw_profile/
+scraper/.pw_profile/
 
 # Python artifacts
 __pycache__/
 *.pyc
 .venv/
+scraper/.venv/
 
-
+# Scraper local data
 ./data
+scraper/data
+
+# Laravel artifacts
+web/.env
+web/vendor/
+web/node_modules/
+web/public/build/
+web/public/hot
+web/storage/*.key
+web/storage/app/scraper-runs/
+web/database/database.sqlite

@@ -7,6 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
 
+from config_loader import apply_ats_direct_overrides, emit_result_json, load_config
 from models import JobPost
 from sources import load_all_sources
 
@@ -14,6 +15,7 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 JOBS_FILE = DATA_DIR / "jobs.json"
 load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR.parent / ".env")
 
 PROFILE_DIR = BASE_DIR / ".pw_profile"
 USER_AGENT = (
@@ -26,6 +28,18 @@ AUTH_PORTALS = [
     ("Wellfound", "https://wellfound.com/login"),
     ("HiringCafe", "https://hiring.cafe/"),
 ]
+
+
+def _module_key(mod) -> str:
+    return mod.__name__.rsplit(".", 1)[-1]
+
+
+def _module_group(mod) -> str:
+    if not getattr(mod, "REQUIRES_BROWSER", False):
+        return "api"
+    if getattr(mod, "REQUIRES_AUTH", False):
+        return "auth_browser"
+    return "public_browser"
 
 
 def run_interactive_login():
@@ -61,14 +75,74 @@ def main():
         action="store_true",
         help="Run scraping with visible browser windows instead of headless mode",
     )
+    parser.add_argument(
+        "--source",
+        action="append",
+        dest="sources",
+        default=None,
+        help="Run only specific source module key(s), e.g. --source hnhiring --source themuse",
+    )
+    parser.add_argument(
+        "--group",
+        choices=("api", "public_browser", "auth_browser"),
+        default=None,
+        help="Run only sources belonging to a specific execution group",
+    )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Optional JSON filter/settings file (used by Laravel PythonRunner)",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Write this run's scraped jobs to a dedicated JSON file instead of appending to data/jobs.json",
+    )
+    parser.add_argument(
+        "--list-sources",
+        action="store_true",
+        help="Print available source modules as JSON and exit",
+    )
     args = parser.parse_args()
 
     if args.login:
         run_interactive_login()
         return
 
+    modules = load_all_sources()
+
+    if args.list_sources:
+        listing = [
+            {
+                "key": _module_key(m),
+                "name": m.SOURCE_NAME,
+                "group": _module_group(m),
+                "requires_browser": bool(getattr(m, "REQUIRES_BROWSER", False)),
+                "requires_auth": bool(getattr(m, "REQUIRES_AUTH", False)),
+            }
+            for m in modules
+        ]
+        print(json.dumps(listing, indent=2))
+        return
+
+    config = load_config(args.config)
+    apply_ats_direct_overrides(config)
+
+    if args.sources:
+        requested = {s.strip().lower() for s in args.sources if s.strip()}
+        modules = [m for m in modules if _module_key(m).lower() in requested]
+        if not modules:
+            raise SystemExit(f"No matching source modules found for: {', '.join(sorted(requested))}")
+    elif args.group:
+        modules = [m for m in modules if _module_group(m) == args.group]
+    elif isinstance(config.get("enabled_sources"), list) and config["enabled_sources"]:
+        enabled = {str(s).strip().lower() for s in config["enabled_sources"]}
+        modules = [m for m in modules if _module_key(m).lower() in enabled]
+
     existing_jobs: list[dict] = []
-    if JOBS_FILE.exists():
+    if args.output is None and JOBS_FILE.exists():
         try:
             payload = json.loads(JOBS_FILE.read_text(encoding="utf-8"))
             existing_jobs = payload.get("jobs", []) if isinstance(payload, dict) else []
@@ -76,21 +150,13 @@ def main():
             existing_jobs = []
 
     seen_urls: set[str] = {j.get("url", "") for j in existing_jobs if j.get("url")}
-    modules = load_all_sources()
 
-    api_sources = [m for m in modules if not getattr(m, "REQUIRES_BROWSER", False)]
-    public_browser_sources = [
-        m
-        for m in modules
-        if getattr(m, "REQUIRES_BROWSER", False) and not getattr(m, "REQUIRES_AUTH", False)
-    ]
-    auth_browser_sources = [
-        m
-        for m in modules
-        if getattr(m, "REQUIRES_BROWSER", False) and getattr(m, "REQUIRES_AUTH", False)
-    ]
+    api_sources = [m for m in modules if _module_group(m) == "api"]
+    public_browser_sources = [m for m in modules if _module_group(m) == "public_browser"]
+    auth_browser_sources = [m for m in modules if _module_group(m) == "auth_browser"]
 
     collected: list[JobPost] = []
+    errors: list[dict[str, str]] = []
 
     # 1. Run fast API-based sources
     for mod in api_sources:
@@ -101,6 +167,7 @@ def main():
             collected.extend(items)
         except Exception as e:
             print(f"  ! {mod.SOURCE_NAME} failed: {e}")
+            errors.append({"source": _module_key(mod), "error": str(e)})
 
     # 2. Run browser-based sources (persistent context for auth boards, clean context for public boards)
     if public_browser_sources or auth_browser_sources:
@@ -122,6 +189,7 @@ def main():
                             collected.extend(items)
                         except Exception as e:
                             print(f"  ! {mod.SOURCE_NAME} failed: {e}")
+                            errors.append({"source": _module_key(mod), "error": str(e)})
                 finally:
                     auth_context.close()
 
@@ -137,11 +205,12 @@ def main():
                             collected.extend(items)
                         except Exception as e:
                             print(f"  ! {mod.SOURCE_NAME} failed: {e}")
+                            errors.append({"source": _module_key(mod), "error": str(e)})
                 finally:
                     public_context.close()
                     browser.close()
 
-    # 3. Deduplicate by URL and append net-new jobs to data/jobs.json
+    # 3. Deduplicate by URL and persist
     new_rows: list[dict] = []
     for job in collected:
         if not job.url or job.url in seen_urls:
@@ -149,21 +218,53 @@ def main():
         seen_urls.add(job.url)
         new_rows.append(asdict(job))
 
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    all_jobs = existing_jobs + new_rows
-    JOBS_FILE.write_text(
-        json.dumps(
-            {
-                "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
-                "count": len(all_jobs),
-                "jobs": all_jobs,
-            },
-            indent=2,
+    generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+    if args.output is not None:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(
+            json.dumps(
+                {
+                    "generated_at_utc": generated_at,
+                    "sources": [_module_key(m) for m in modules],
+                    "count": len(new_rows),
+                    "jobs": new_rows,
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
         )
-        + "\n",
-        encoding="utf-8",
+        print(f"\nFinished. Wrote {len(new_rows)} jobs to {args.output}.")
+        output_path = str(args.output)
+    else:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        all_jobs = existing_jobs + new_rows
+        JOBS_FILE.write_text(
+            json.dumps(
+                {
+                    "generated_at_utc": generated_at,
+                    "count": len(all_jobs),
+                    "jobs": all_jobs,
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        print(f"\nFinished. Saved {len(new_rows)} net-new jobs to {JOBS_FILE} ({len(all_jobs)} total).")
+        output_path = str(JOBS_FILE)
+
+    emit_result_json(
+        {
+            "type": "aggregate_source",
+            "sources_run": len(modules),
+            "items_scanned": len(modules),
+            "jobs_found": len(new_rows),
+            "output_path": output_path,
+            "errors": errors,
+        }
     )
-    print(f"\nFinished. Saved {len(new_rows)} net-new jobs to {JOBS_FILE} ({len(all_jobs)} total).")
 
 
 if __name__ == "__main__":

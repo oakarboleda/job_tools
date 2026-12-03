@@ -15,11 +15,11 @@ from pathlib import Path
 
 import requests
 
+from config_loader import apply_ats_direct_overrides, emit_result_json, load_config
 from discover_ats_slugs import ATS_KEYS, ats_file_path, load_ats_boards
+import sources.ats_direct as ats_direct
 from sources.ats_direct import (
     DISPATCH,
-    MAX_POST_AGE_DAYS,
-    REMOTE_ONLY,
     _build_session,
 )
 
@@ -135,8 +135,8 @@ def _write_report(
         "boards_with_matches": len(matches),
         "matching_jobs": total_jobs,
         "filters": {
-            "remote_only": REMOTE_ONLY,
-            "max_post_age_days": None if all_ages else MAX_POST_AGE_DAYS,
+            "remote_only": ats_direct.REMOTE_ONLY,
+            "max_post_age_days": None if all_ages else ats_direct.MAX_POST_AGE_DAYS,
             "role": "software/full-stack/backend/frontend/platform engineer (excl. intern/manager/qa/…)",
         },
         "boards": [
@@ -184,14 +184,24 @@ def main() -> None:
             "multiple ATS without --output → one file per ATS"
         ),
     )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Optional JSON filter/settings file (used by Laravel PythonRunner)",
+    )
     parser.add_argument("--limit", type=int, default=None, help="Only scan first N boards")
-    parser.add_argument("--workers", type=int, default=20, help="Concurrent API requests")
+    parser.add_argument("--workers", type=int, default=None, help="Concurrent API requests")
     parser.add_argument(
         "--all-ages",
         action="store_true",
-        help=f"Ignore {MAX_POST_AGE_DAYS}-day recency filter",
+        help=f"Ignore {ats_direct.MAX_POST_AGE_DAYS}-day recency filter",
     )
     args = parser.parse_args()
+
+    config = load_config(args.config)
+    apply_ats_direct_overrides(config)
+    workers = args.workers if args.workers is not None else ats_direct.MAX_WORKERS
 
     if args.input is not None and (not args.ats or len(args.ats) != 1):
         raise SystemExit("--input requires exactly one --ats value")
@@ -239,7 +249,7 @@ def main() -> None:
     cutoff = (
         datetime(1970, 1, 1, tzinfo=timezone.utc)
         if args.all_ages
-        else datetime.now(timezone.utc) - timedelta(days=MAX_POST_AGE_DAYS)
+        else datetime.now(timezone.utc) - timedelta(days=ats_direct.MAX_POST_AGE_DAYS)
     )
     session = _build_session()
 
@@ -247,13 +257,13 @@ def main() -> None:
     print(
         f"Scanning {len(all_boards)} boards ({ats_label}) "
         f"(role filter + US"
-        f"{' + remote-only' if REMOTE_ONLY else ''}"
-        f"{'' if args.all_ages else f' + posted ≤{MAX_POST_AGE_DAYS}d'}"
-        f", {args.workers} workers)..."
+        f"{' + remote-only' if ats_direct.REMOTE_ONLY else ''}"
+        f"{'' if args.all_ages else f' + posted ≤{ats_direct.MAX_POST_AGE_DAYS}d'}"
+        f", {workers} workers)..."
     )
 
     matches: list[BoardMatch] = []
-    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+    with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {
             pool.submit(_scan_board, session, board, cutoff): board
             for board in all_boards
@@ -272,6 +282,7 @@ def main() -> None:
 
     # Write report(s)
     write_per_ats = args.output is None and len(boards_by_ats) > 1
+    output_paths: list[str] = []
     if write_per_ats:
         for ats, ats_boards in boards_by_ats.items():
             ats_matches = [m for m in matches if m.ats == ats]
@@ -283,6 +294,7 @@ def main() -> None:
                 matches=ats_matches,
                 all_ages=args.all_ages,
             )
+            output_paths.append(str(out_path))
             print(f"Wrote {out_path} ({n} jobs)")
     else:
         if args.output is not None:
@@ -303,6 +315,7 @@ def main() -> None:
             matches=matches,
             all_ages=args.all_ages,
         )
+        output_paths.append(str(out_path))
         print(f"Wrote {out_path}")
 
     print(f"\nBoards with matching roles: {len(matches)} / {len(all_boards)}")
@@ -315,6 +328,18 @@ def main() -> None:
         )
         for job in b.jobs[:2]:
             print(f"      - {job.title}  [{job.work_arrangement}]  {job.location}")
+
+    emit_result_json(
+        {
+            "type": "check_ats",
+            "ats": list(boards_by_ats.keys()),
+            "items_scanned": len(all_boards),
+            "boards_with_matches": len(matches),
+            "jobs_found": total_jobs,
+            "output_paths": output_paths,
+            "errors": [],
+        }
+    )
 
 
 if __name__ == "__main__":
