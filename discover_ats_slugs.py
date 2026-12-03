@@ -412,7 +412,13 @@ def query_cdx_all_pages(
     from_ts: str | None = None,
     most_recent: bool = False,
 ) -> list[str]:
-    total_pages = get_cdx_num_pages(session, cdx_api, pattern, from_ts=from_ts)
+    try:
+        total_pages = get_cdx_num_pages(session, cdx_api, pattern, from_ts=from_ts)
+    except Exception as e:
+        # Common Crawl 504s after the session's retries; skip this pattern
+        # instead of aborting the whole harvest (matches per-page handling).
+        print(f"  ! Page count failed for {pattern}: {e}")
+        return []
     if total_pages == 0:
         print(f"  0 pages found for {pattern}")
         return []
