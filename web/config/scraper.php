@@ -1,0 +1,53 @@
+<?php
+
+$defaultPython = file_exists(base_path('../scraper/.venv/bin/python'))
+    ? base_path('../scraper/.venv/bin/python')
+    : (file_exists(base_path('../.venv/bin/python'))
+        ? base_path('../.venv/bin/python')
+        : 'python3');
+
+return [
+    'python_bin' => env('SCRAPER_PYTHON_BIN', $defaultPython),
+
+    'working_dir' => env('SCRAPER_PATH', base_path('../scraper')),
+
+    'runs_dir' => storage_path('app/scraper-runs'),
+
+    'timeouts' => [
+        'discover_ats' => (int) env('SCRAPER_TIMEOUT_DISCOVER', 3600),
+        'check_ats' => (int) env('SCRAPER_TIMEOUT_CHECK', 1800),
+        'aggregate_source' => (int) env('SCRAPER_TIMEOUT_SOURCE', 600),
+    ],
+
+    'ats_providers' => [
+        'ashby' => 'Ashby',
+        'greenhouse' => 'Greenhouse',
+        'lever' => 'Lever',
+        'smartrecruiters' => 'SmartRecruiters',
+        'workday' => 'Workday',
+        'bamboohr' => 'BambooHR',
+        'icims' => 'iCIMS',
+        'join' => 'JOIN',
+        'paylocity' => 'Paylocity',
+    ],
+
+    'sources' => [
+        'ats_direct' => ['name' => 'ATS Direct', 'group' => 'api', 'requires_browser' => false, 'requires_auth' => false],
+        'hnhiring' => ['name' => 'HN Who is Hiring', 'group' => 'api', 'requires_browser' => false, 'requires_auth' => false],
+        'themuse' => ['name' => 'The Muse', 'group' => 'api', 'requires_browser' => false, 'requires_auth' => false],
+        'workable' => ['name' => 'Workable', 'group' => 'api', 'requires_browser' => false, 'requires_auth' => false],
+        'jobspipe' => ['name' => 'JobsPipe API', 'group' => 'api', 'requires_browser' => false, 'requires_auth' => false],
+        'hiringcafe' => ['name' => 'HiringCafe', 'group' => 'public_browser', 'requires_browser' => true, 'requires_auth' => false],
+        'dynamite_jobs' => ['name' => 'Dynamite Jobs', 'group' => 'public_browser', 'requires_browser' => true, 'requires_auth' => false],
+        'dailyremote' => ['name' => 'DailyRemote', 'group' => 'public_browser', 'requires_browser' => true, 'requires_auth' => false],
+        'totaljobs' => ['name' => 'Totaljobs', 'group' => 'public_browser', 'requires_browser' => true, 'requires_auth' => false],
+        'four_day_week' => ['name' => '4-Day Week Jobs', 'group' => 'public_browser', 'requires_browser' => true, 'requires_auth' => false],
+        'reactjobs' => ['name' => 'React Jobs', 'group' => 'public_browser', 'requires_browser' => true, 'requires_auth' => false],
+        'bebee' => ['name' => 'BeBee US', 'group' => 'public_browser', 'requires_browser' => true, 'requires_auth' => false],
+        'forward_deployed' => ['name' => 'Forward Deployed Engineer Jobs', 'group' => 'public_browser', 'requires_browser' => true, 'requires_auth' => false],
+        'techjobsforgood' => ['name' => 'TechJobsForGood', 'group' => 'public_browser', 'requires_browser' => true, 'requires_auth' => false],
+        'workatastartup' => ['name' => 'WorkAtStartup', 'group' => 'public_browser', 'requires_browser' => true, 'requires_auth' => false],
+        'wellfound' => ['name' => 'Wellfound', 'group' => 'public_browser', 'requires_browser' => true, 'requires_auth' => false],
+        'jobright' => ['name' => 'Jobright', 'group' => 'auth_browser', 'requires_browser' => true, 'requires_auth' => true],
+    ],
+];
