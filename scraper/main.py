@@ -14,8 +14,7 @@ from sources import load_all_sources
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 JOBS_FILE = DATA_DIR / "jobs.json"
-load_dotenv(BASE_DIR / ".env")
-load_dotenv(BASE_DIR.parent / ".env")
+
 
 PROFILE_DIR = BASE_DIR / ".pw_profile"
 USER_AGENT = (
@@ -27,6 +26,16 @@ AUTH_PORTALS = [
     ("Jobright", "https://jobright.ai/"),
     ("Wellfound", "https://wellfound.com/login"),
     ("HiringCafe", "https://hiring.cafe/"),
+    ("DailyRemote", "https://dailyremote.com/"),
+    ("TechJobsForGood", "https://techjobsforgood.com/"),
+    ("WorkAtStartup", "https://workatastartup.com/"),
+    ("Jobright", "https://jobright.ai/"),
+    ("Wellfound", "https://wellfound.com/login"),
+    ("HiringCafe", "https://hiring.cafe/"),
+    ("DailyRemote", "https://dailyremote.com/"),
+    ("TechJobsForGood", "https://techjobsforgood.com/"),
+    ("WorkAtStartup", "https://workatastartup.com/"),
+    ("BeBee US", "https://www.bebee.com/"),
 ]
 
 
