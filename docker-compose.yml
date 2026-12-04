@@ -11,6 +11,7 @@ x-laravel-env: &laravel-env
   DB_USERNAME: job_scraper
   DB_PASSWORD: ${POSTGRES_PASSWORD:-secret}
   QUEUE_CONNECTION: redis
+  REDIS_QUEUE_RETRY_AFTER: 3800
   CACHE_STORE: redis
   SESSION_DRIVER: redis
   REDIS_HOST: redis
@@ -39,30 +40,10 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # General API & ATS queue worker (fast HTTP threads)
-  worker:
+  # Laravel Horizon supervisor (manages both `default` and single-concurrency `browser` queues)
+  horizon:
     image: careersift:local
-    command: php artisan queue:work redis --queue=default --sleep=3 --tries=1 --timeout=3700
-    env_file:
-      - ./web/.env
-    environment:
-      <<: *laravel-env
-    volumes:
-      - scraper_runs:/app/web/storage/app/scraper-runs
-      - ./scraper/data:/app/scraper/data
-    depends_on:
-      app:
-        condition: service_started
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    restart: unless-stopped
-
-  # Dedicated single-concurrency Playwright browser worker (protects Chromium memory & .pw_profile locks)
-  browser-worker:
-    image: careersift:local
-    command: php artisan queue:work redis --queue=browser --sleep=3 --tries=1 --timeout=700
+    command: php artisan horizon
     env_file:
       - ./web/.env
     environment:

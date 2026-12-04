@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Scan discovered ATS board links (data/{ats}.json) and report jobs that match
-our target roles (software / full-stack / backend / etc. engineer, US + remote).
+our target roles
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from sources.ats_direct import (
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 
-# Google Sheets tab titles (job.source)
+
 SHEET_TAB: dict[str, str] = {
     "ashby": "Ashby",
     "greenhouse": "Greenhouse",
@@ -37,6 +37,7 @@ SHEET_TAB: dict[str, str] = {
     "icims": "iCIMS",
     "join": "JOIN",
     "paylocity": "Paylocity",
+    "talentbrew": "TalentBrew",
 }
 
 

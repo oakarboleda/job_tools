@@ -7,8 +7,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import unquote, urljoin
 
+from bs4 import BeautifulSoup
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -655,35 +656,305 @@ def load_icims_sitemap(session: requests.Session, slug: str) -> list[dict[str, s
     return []
 
 
+# --- iCIMS -------------------------------------------------------------------
+
+_ICIMS_JOB_HREF = re.compile(r"/jobs/(\d+)/([^/?#]+)/job", re.I)
+_ICIMS_POSTED_RE = re.compile(
+    r"Posted Date\s+(.+?)(?:\(|$)",
+    re.I,
+)
+_ICIMS_TITLE_PREFIX_RE = re.compile(r"^(?:Job\s+)?Title\s+", re.I)
+_ICIMS_MAX_PAGES = 10
+
+
+def _icims_host_candidates(slug_or_host: str) -> list[str]:
+    raw = (slug_or_host or "").strip().lower()
+    raw = re.sub(r"^https?://", "", raw).split("/")[0]
+    if not raw:
+        return []
+    if "." in raw:
+        return [raw]
+    if re.match(r"^(careers|jobs)-", raw):
+        return [f"{raw}.icims.com"]
+    return [f"careers-{raw}.icims.com", f"jobs-{raw}.icims.com", f"{raw}.icims.com"]
+
+
+def _icims_parse_list(html: str, base_url: str) -> list[dict[str, str]]:
+    """Parse an iCIMS /jobs/search?in_iframe=1 HTML page into job summaries."""
+    soup = BeautifulSoup(html or "", "html.parser")
+    found: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
+
+    for a in soup.find_all("a", href=_ICIMS_JOB_HREF):
+        href = (a.get("href") or "").strip()
+        m = _ICIMS_JOB_HREF.search(href)
+        if not m:
+            continue
+        job_id, path_slug = m.group(1), m.group(2)
+        if job_id in seen_ids:
+            continue
+        seen_ids.add(job_id)
+
+        heading = a.find(["h2", "h3", "h4"])
+        raw_title = (
+            heading.get_text(" ", strip=True)
+            if heading
+            else a.get_text(" ", strip=True)
+        )
+        title = _ICIMS_TITLE_PREFIX_RE.sub("", raw_title).strip()
+        if not title:
+            title = _icims_title_from_path(path_slug) or f"Job {job_id}"
+
+        full_url = urljoin(base_url, href).split("?")[0]
+
+        location = ""
+        posted = ""
+        row = a.find_parent("div", class_="row") or a.find_parent("li") or a.find_parent("tr")
+        if row is not None:
+            row_text = row.get_text(" | ", strip=True)
+            pm = _ICIMS_POSTED_RE.search(row_text)
+            if pm:
+                posted = pm.group(1).split("|")[0].strip()
+            loc_m = re.search(
+                r"(?:Job\s+Locations?|Location)\s*\|\s*([^|]+)",
+                row_text,
+                re.I,
+            )
+            if loc_m:
+                location = loc_m.group(1).strip()
+
+        if not location:
+            location = _icims_location_from_path(path_slug)
+
+        found.append(
+            {
+                "id": job_id,
+                "title": title,
+                "url": full_url,
+                "location": location,
+                "posted": posted,
+            }
+        )
+
+    return found
+
+
+def _icims_detail(job_url: str, session: requests.Session | None = None) -> dict[str, Any]:
+    """Fetch an iCIMS job detail page (?in_iframe=1) and extract JSON-LD / HTML metadata."""
+    detail: dict[str, Any] = {
+        "title": "",
+        "company": "",
+        "location": "",
+        "country_code": "",
+        "posted_at": "",
+        "is_remote": None,
+    }
+    if not job_url:
+        return detail
+
+    sep = "&" if "?" in job_url else "?"
+    target_url = job_url if "in_iframe=" in job_url else f"{job_url}{sep}in_iframe=1"
+    client = session or requests
+    try:
+        r = client.get(target_url, timeout=15)
+    except requests.RequestException:
+        return detail
+    if r.status_code != 200 or not r.text:
+        return detail
+
+    soup = BeautifulSoup(r.text, "html.parser")
+
+    # 1. Prefer structured JobPosting JSON-LD (present on modern iCIMS portals)
+    for sc in soup.find_all("script", type="application/ld+json"):
+        raw_ld = (sc.string or sc.get_text() or "").strip()
+        if not raw_ld:
+            continue
+        try:
+            payload = json.loads(raw_ld)
+        except json.JSONDecodeError:
+            continue
+        items = payload if isinstance(payload, list) else [payload]
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if str(item.get("@type", "")).lower() != "jobposting":
+                continue
+
+            if item.get("title"):
+                detail["title"] = html_lib.unescape(str(item["title"])).strip()
+            org = item.get("hiringOrganization")
+            if isinstance(org, dict) and org.get("name"):
+                org_name = html_lib.unescape(str(org["name"])).strip()
+                if org_name and org_name.upper() != "UNAVAILABLE":
+                    detail["company"] = org_name
+            if item.get("datePosted"):
+                detail["posted_at"] = str(item["datePosted"]).strip()
+            if str(item.get("jobLocationType", "")).upper() == "TELECOMMUTE":
+                detail["is_remote"] = True
+
+            locs = item.get("jobLocation")
+            if isinstance(locs, dict):
+                locs = [locs]
+            if isinstance(locs, list):
+                loc_parts: list[str] = []
+                for loc in locs:
+                    if not isinstance(loc, dict):
+                        continue
+                    addr = loc.get("address") or {}
+                    if not isinstance(addr, dict):
+                        continue
+                    cc = str(addr.get("addressCountry") or "").strip()
+                    if cc.upper() == "UNAVAILABLE":
+                        cc = ""
+                    if cc and not detail["country_code"]:
+                        detail["country_code"] = cc
+                    pieces = [
+                        str(addr.get(k) or "").strip()
+                        for k in ("addressLocality", "addressRegion", "addressCountry")
+                    ]
+                    pieces = [p for p in pieces if p and p.upper() != "UNAVAILABLE"]
+                    if pieces:
+                        loc_parts.append(", ".join(pieces))
+                if loc_parts:
+                    detail["location"] = " | ".join(dict.fromkeys(loc_parts))
+            break
+        if detail["title"] or detail["posted_at"]:
+            break
+
+    # 2. HTML fallbacks for title & Posted Date
+    if not detail["title"]:
+        h1 = soup.find("h1")
+        if h1:
+            detail["title"] = h1.get_text(" ", strip=True)
+
+    if not detail["posted_at"]:
+        text = soup.get_text(" ", strip=True)
+        pm = _ICIMS_POSTED_RE.search(text)
+        if pm:
+            detail["posted_at"] = pm.group(1).strip()
+
+    return detail
+
+
+def _icims_matches_roles(title: str, roles: list[str] | None) -> bool:
+    if not roles:
+        return _matches_role_filter(title)
+    lower = (title or "").lower()
+    return any(r.lower() in lower for r in roles if r)
+
+
+def fetch_icims_jobs(
+    portal_host: str,
+    roles: list[str] | None = None,
+    days: int = 7,
+    search_path: str = "/jobs/search",
+    max_pages: int = _ICIMS_MAX_PAGES,
+    session: requests.Session | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Paginate an iCIMS portal's search page (?pr=0..max_pages-1&in_iframe=1),
+    filter by role, and enrich matching jobs via _icims_detail().
+    """
+    client = session or _build_session()
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    hosts = _icims_host_candidates(portal_host)
+    if not hosts:
+        return []
+
+    raw_jobs: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
+
+    for host in hosts:
+        base_url = f"https://{host}"
+        search_url = f"{base_url}{search_path}"
+        host_found = False
+
+        for page in range(max_pages):
+            try:
+                r = client.get(
+                    search_url,
+                    params={"pr": page, "in_iframe": 1},
+                    timeout=15,
+                    allow_redirects=True,
+                )
+            except requests.RequestException:
+                break
+            if r.status_code != 200:
+                break
+
+            page_jobs = _icims_parse_list(r.text, base_url)
+            if not page_jobs:
+                break
+
+            added = 0
+            for j in page_jobs:
+                if j["id"] in seen_ids:
+                    continue
+                seen_ids.add(j["id"])
+                raw_jobs.append(j)
+                added += 1
+            host_found = True
+            if added == 0:
+                break
+
+        if host_found:
+            break
+
+    enriched: list[dict[str, Any]] = []
+    for j in raw_jobs:
+        if not _icims_matches_roles(j["title"], roles):
+            continue
+        detail = _icims_detail(j["url"], session=client)
+        title = detail["title"] or j["title"]
+        if not _icims_matches_roles(title, roles):
+            continue
+        posted = detail["posted_at"] or j["posted"]
+        if not _is_recent(posted, cutoff):
+            continue
+        location = detail["location"] or j["location"]
+        enriched.append(
+            {
+                "id": j["id"],
+                "title": title,
+                "company": detail["company"],
+                "url": j["url"],
+                "location": location,
+                "country_code": detail["country_code"],
+                "posted_at": posted,
+                "is_remote": detail["is_remote"],
+            }
+        )
+
+    return enriched
+
+
 def _fetch_icims_board(session: requests.Session, board: dict, seen_urls: set[str], cutoff: datetime) -> list[JobPost]:
     """
-    https://{slug}.icims.com/sitemap.xml
-
-    Sitemap contains job URLs like:
-        https://careers-{company}.icims.com/jobs/9620/financial-service-representative/job
-
-    Title extracted from URL path. Location is only available when encoded in the
-    path slug; per-job HTML fetches are skipped for now (too many requests).
+    Fetch jobs from an iCIMS portal via /jobs/search?pr={page}&in_iframe=1
+    and enrich role-matching jobs with _icims_detail() (?in_iframe=1).
     """
     slug = board["slug"]
-    company_name = re.sub(r"^(careers|jobs)-", "", slug, flags=re.IGNORECASE)
+    default_company = re.sub(r"^(careers|jobs)-", "", slug, flags=re.IGNORECASE)
     posts: list[JobPost] = []
 
-    for job in load_icims_sitemap(session, slug):
+    days = max(1, int((datetime.now(timezone.utc) - cutoff).total_seconds() // 86400) + 1)
+    jobs = fetch_icims_jobs(slug, roles=None, days=days, max_pages=_ICIMS_MAX_PAGES, session=session)
+
+    for job in jobs:
         url = job["url"]
         title = job["title"]
         location = job["location"]
-        published = job["lastmod"]
-        is_remote = bool(re.search(r"\bremote\b", f"{title} {location}", re.IGNORECASE)) or None
+        country_code = job.get("country_code") or ""
+        published = job.get("posted_at") or ""
+        is_remote = job.get("is_remote")
+        if is_remote is None and re.search(r"\bremote\b", f"{title} {location}", re.IGNORECASE):
+            is_remote = True
 
         if not url or url in seen_urls or not _matches_role_filter(title):
             continue
         if not _is_recent(published, cutoff):
             continue
-        # Sitemap usually has no location — only enforce geo/remote when we have a signal
-        if (location or is_remote) and not _is_us_eligible(
-            location, is_remote=True if is_remote else None
-        ):
+        if not _is_us_eligible(location, country_code=country_code, is_remote=is_remote):
             continue
 
         posts.append(
@@ -691,10 +962,10 @@ def _fetch_icims_board(session: requests.Session, board: dict, seen_urls: set[st
                 source="iCIMS Direct",
                 external_id=f"icims:{slug}:{job['id']}",
                 title=title,
-                company=company_name,
+                company=job.get("company") or default_company,
                 url=url,
                 location=location,
-                work_arrangement=_infer_work_mode(location, True if is_remote else None),
+                work_arrangement=_infer_work_mode(location, is_remote),
                 posted_at=_format_iso(published),
             )
         )
@@ -1196,6 +1467,313 @@ def _fetch_workday_board(session: requests.Session, board: dict, seen_urls: set[
     return posts
 
 
+# --- TalentBrew / Radancy ----------------------------------------------------
+# Synopsys' career site runs on TalentBrew. Its search results module exposes
+# the same HTML the page renders through an AJAX endpoint, which can return 100
+# rows at once instead of the 15 the page shows.
+
+_TB_DATE_RE = re.compile(r"(\d{1,2}/\d{1,2}/\d{4})")
+_TB_PAGE_SIZE = 100
+_TB_MAX_PAGES = 2
+
+
+def _tb_normalize_date(raw: str) -> str:
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    m = _TB_DATE_RE.search(text)
+    if m:
+        try:
+            dt = datetime.strptime(m.group(1), "%m/%d/%Y").replace(tzinfo=timezone.utc)
+            return dt.strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+    return text
+
+
+def _talentbrew_detail(job_url: str, session: requests.Session | None = None) -> dict[str, Any]:
+    """Fetch a TalentBrew job detail page and extract JobPosting JSON-LD / date metadata."""
+    if not job_url:
+        return {}
+    client = session or requests
+    try:
+        r = client.get(job_url, timeout=15)
+    except requests.RequestException:
+        return {}
+    if r.status_code != 200 or not r.text:
+        return {}
+
+    soup = BeautifulSoup(r.text, "html.parser")
+    detail: dict[str, Any] = {}
+
+    for sc in soup.find_all("script", type="application/ld+json"):
+        raw_ld = (sc.string or sc.get_text() or "").strip()
+        if not raw_ld:
+            continue
+        try:
+            payload = json.loads(raw_ld)
+        except json.JSONDecodeError:
+            continue
+        items = payload if isinstance(payload, list) else [payload]
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if str(item.get("@type", "")).lower() != "jobposting":
+                continue
+
+            if item.get("title"):
+                detail["title"] = html_lib.unescape(str(item["title"])).strip()
+            org = item.get("hiringOrganization")
+            if isinstance(org, dict) and org.get("name"):
+                detail["company"] = html_lib.unescape(str(org["name"])).strip()
+            if item.get("datePosted"):
+                detail["posted_at"] = _tb_normalize_date(str(item["datePosted"]))
+            if str(item.get("jobLocationType", "")).upper() == "TELECOMMUTE":
+                detail["is_remote"] = True
+
+            locs = item.get("jobLocation")
+            if isinstance(locs, dict):
+                locs = [locs]
+            if isinstance(locs, list):
+                loc_parts: list[str] = []
+                for loc in locs:
+                    if not isinstance(loc, dict):
+                        continue
+                    addr = loc.get("address") or {}
+                    if not isinstance(addr, dict):
+                        continue
+                    cc = str(addr.get("addressCountry") or "").strip()
+                    if cc and not detail.get("country_code"):
+                        detail["country_code"] = cc
+                    pieces = [
+                        str(addr.get(k) or "").strip()
+                        for k in ("addressLocality", "addressRegion", "addressCountry")
+                    ]
+                    pieces = [p for p in pieces if p]
+                    if pieces:
+                        loc_parts.append(", ".join(pieces))
+                if loc_parts:
+                    detail["location"] = " | ".join(dict.fromkeys(loc_parts))
+            break
+        if detail:
+            break
+
+    if not detail.get("posted_at"):
+        m = _TB_DATE_RE.search(soup.get_text(" ", strip=True))
+        if m:
+            detail["posted_at"] = _tb_normalize_date(m.group(1))
+
+    return detail
+
+
+def _talentbrew_page(
+    base_url: str,
+    role: str,
+    page: int,
+    search_type: str = "1",
+    session: requests.Session | None = None,
+) -> BeautifulSoup:
+    """Query TalentBrew's /search-jobs/results AJAX endpoint and return parsed HTML."""
+    client = session or _build_session()
+    endpoint = f"{base_url.rstrip('/')}/search-jobs/results"
+    params = {
+        "ActiveFacetID": "0",
+        "CurrentPage": str(page),
+        "RecordsPerPage": str(_TB_PAGE_SIZE),
+        "Distance": "50",
+        "RadiusUnitType": "0",
+        "Keywords": role or "",
+        "Location": "",
+        "ShowRadius": "False",
+        "IsPagination": "True" if page > 1 else "False",
+        "CustomFacetName": "",
+        "FacetTerm": "",
+        "FacetType": "0",
+        "SearchResultsModuleName": "Search Results",
+        "SearchFiltersModuleName": "Search Filters",
+        "SortCriteria": "0",
+        "SortDirection": "0",
+        "SearchType": str(search_type),
+        "PostalCode": "",
+        "ResultsType": "0",
+        "fc": "",
+        "fl": "",
+        "fcf": "",
+        "afc": "",
+        "afl": "",
+        "afcf": "",
+    }
+    try:
+        r = client.get(
+            endpoint,
+            params=params,
+            headers={"X-Requested-With": "XMLHttpRequest"},
+            timeout=15,
+        )
+    except requests.RequestException:
+        return BeautifulSoup("", "html.parser")
+    if r.status_code != 200:
+        return BeautifulSoup("", "html.parser")
+    try:
+        payload = r.json()
+    except ValueError:
+        return BeautifulSoup("", "html.parser")
+    return BeautifulSoup(payload.get("results") or "", "html.parser")
+
+
+def _talentbrew_parse_items(
+    soup: BeautifulSoup,
+    base_url: str,
+    seen: set[str],
+) -> tuple[list[dict[str, Any]], bool]:
+    """
+    Parse <li> job cards from TalentBrew search results HTML.
+    Returns (jobs, compact) where compact=True when items omit posted dates.
+    """
+    items = soup.select("section#search-results-list li") or soup.select("li")
+    jobs: list[dict[str, Any]] = []
+    missing_dates = 0
+
+    for li in items:
+        a = li.find("a", href=re.compile(r"/job/", re.I))
+        if not a:
+            continue
+        href = (a.get("href") or "").strip()
+        if not href:
+            continue
+        job_url = urljoin(base_url, href).split("?")[0]
+        if job_url in seen:
+            continue
+        seen.add(job_url)
+
+        heading = a.find(["h2", "h3", "h4"])
+        title = (heading.get_text(" ", strip=True) if heading else a.get_text(" ", strip=True)).strip()
+        if not title:
+            continue
+
+        loc_el = li.select_one(".job-location")
+        location = loc_el.get_text(" ", strip=True) if loc_el else ""
+
+        date_el = li.select_one(".job-date-posted")
+        raw_date = date_el.get_text(" ", strip=True) if date_el else ""
+        if not raw_date:
+            dm = _TB_DATE_RE.search(li.get_text(" ", strip=True))
+            if dm:
+                raw_date = dm.group(1)
+        posted_at = _tb_normalize_date(raw_date)
+        if not posted_at:
+            missing_dates += 1
+
+        job_id = job_url.rstrip("/").rsplit("/", 1)[-1]
+        jobs.append(
+            {
+                "id": job_id,
+                "title": title,
+                "url": job_url,
+                "location": location,
+                "posted_at": posted_at,
+                "company": "",
+                "country_code": "",
+                "is_remote": None,
+            }
+        )
+
+    compact = bool(jobs) and missing_dates == len(jobs)
+    return jobs, compact
+
+
+def fetch_talentbrew_jobs(
+    base_url: str,
+    roles: list[str] | None = None,
+    days: int = 7,
+    session: requests.Session | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Fetch jobs from a TalentBrew / Radancy portal via /search-jobs/results.
+    When `roles` is provided, queries each role keyword; otherwise queries all jobs.
+    """
+    client = session or _build_session()
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    queries = list(roles) if roles else [""]
+    seen: set[str] = set()
+    jobs: list[dict[str, Any]] = []
+
+    for role in queries:
+        for page in range(1, _TB_MAX_PAGES + 1):
+            soup = _talentbrew_page(base_url, role, page, search_type="1", session=client)
+            page_jobs, compact = _talentbrew_parse_items(soup, base_url, seen)
+            if not page_jobs:
+                break
+            for j in page_jobs:
+                if roles:
+                    if not _icims_matches_roles(j["title"], roles):
+                        continue
+                elif not _matches_role_filter(j["title"]):
+                    continue
+
+                if compact or not j["posted_at"] or not j["location"]:
+                    detail = _talentbrew_detail(j["url"], session=client)
+                    j["title"] = detail.get("title") or j["title"]
+                    j["company"] = detail.get("company") or j["company"]
+                    j["location"] = detail.get("location") or j["location"]
+                    j["country_code"] = detail.get("country_code") or j["country_code"]
+                    j["posted_at"] = detail.get("posted_at") or j["posted_at"]
+                    if detail.get("is_remote") is not None:
+                        j["is_remote"] = detail["is_remote"]
+
+                if not _is_recent(j["posted_at"], cutoff):
+                    continue
+                jobs.append(j)
+            if len(page_jobs) < _TB_PAGE_SIZE:
+                break
+
+    return jobs
+
+
+def _fetch_talentbrew_board(
+    session: requests.Session,
+    board: dict,
+    seen_urls: set[str],
+    cutoff: datetime,
+) -> list[JobPost]:
+    slug = board["slug"]
+    base_url = (board.get("board_url") or f"https://{slug}").rstrip("/")
+    default_company = re.sub(r"^(careers|jobs)\.", "", slug.split("/")[0], flags=re.I).split(".")[0]
+    days = max(1, int((datetime.now(timezone.utc) - cutoff).total_seconds() // 86400) + 1)
+
+    posts: list[JobPost] = []
+    for job in fetch_talentbrew_jobs(base_url, roles=None, days=days, session=session):
+        url = job["url"]
+        title = job["title"]
+        location = job["location"]
+        country_code = job.get("country_code") or ""
+        published = job.get("posted_at") or ""
+        is_remote = job.get("is_remote")
+        if is_remote is None and re.search(r"\bremote\b", f"{title} {location}", re.IGNORECASE):
+            is_remote = True
+
+        if not url or url in seen_urls or not _matches_role_filter(title):
+            continue
+        if not _is_recent(published, cutoff):
+            continue
+        if not _is_us_eligible(location, country_code=country_code, is_remote=is_remote):
+            continue
+
+        posts.append(
+            JobPost(
+                source="TalentBrew Direct",
+                external_id=f"talentbrew:{slug}:{job['id']}",
+                title=title,
+                company=job.get("company") or default_company,
+                url=url,
+                location=location,
+                work_arrangement=_infer_work_mode(location, is_remote),
+                posted_at=_format_iso(published),
+            )
+        )
+    return posts
+
+
 DISPATCH = {
     "ashby": _fetch_ashby_board,
     "greenhouse": _fetch_greenhouse_board,
@@ -1206,6 +1784,7 @@ DISPATCH = {
     "icims": _fetch_icims_board,
     "join": _fetch_join_board,
     "paylocity": _fetch_paylocity_board,
+    "talentbrew": _fetch_talentbrew_board,
 }
 
 

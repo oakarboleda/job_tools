@@ -100,7 +100,12 @@ US_EXPLICIT_RE = re.compile(
     re.IGNORECASE,
 )
 
-ATS_KEYS = tuple(ATS_PATTERNS.keys())
+# Hand-maintained providers: boards live in data/{ats}.json, written by hand.
+# They are valid --ats choices (so check_ats_matches.py can scan them) but
+# discovery never harvests them and save_boards() never overwrites their file.
+MANUAL_ATS: tuple[str, ...] = ("talentbrew",)
+
+ATS_KEYS = tuple(ATS_PATTERNS.keys()) + MANUAL_ATS
 
 RESERVED_SLUGS = {
     "api",
@@ -1041,7 +1046,7 @@ def save_boards(
     When ats_filter is set, only those ATS files are replaced; others are left alone.
     """
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    targets = set(ats_filter) if ats_filter else set(ATS_KEYS)
+    targets = (set(ats_filter) if ats_filter else set(ATS_KEYS)) - set(MANUAL_ATS)
 
     by_ats: dict[str, list[dict]] = {ats: [] for ats in targets}
     for board in boards:
@@ -1264,7 +1269,7 @@ def main():
         print(f"\nSaved one JSON per ATS under {DATA_DIR}/:")
         output_paths = []
         for ats in ATS_KEYS:
-            if ats_filter and ats not in ats_filter:
+            if ats in MANUAL_ATS or (ats_filter and ats not in ats_filter):
                 continue
             print(f"  - {ats_file_path(ats).name}: {counts.get(ats, 0)} boards")
             output_paths.append(str(ats_file_path(ats)))
