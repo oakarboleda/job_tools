@@ -20,12 +20,6 @@ playwright install chromium
 
 *(If you already have a `.venv/` in the repo root, `web/config/scraper.php` automatically falls back to it.)*
 
-Optional: create a `.env` file in `scraper/` (or repo root) if you use JobsPipe:
-
-```bash
-JOBSPIPE_API_KEY=your-key-here
-```
-
 Optional: sign in to authenticated browser portals (`Jobright`, `Wellfound`, `HiringCafe`):
 
 ```bash
