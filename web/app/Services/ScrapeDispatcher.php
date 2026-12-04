@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Services;
+
+use App\Jobs\RunAtsCheckJob;
+use App\Jobs\RunAtsDiscoveryJob;
+use App\Jobs\RunSourceScrapeJob;
+use App\Models\ScrapeRun;
+
+class ScrapeDispatcher
+{
+    public function dispatchAtsDiscovery(string $ats, string $triggeredBy = 'manual', ?int $maxPages = null): ScrapeRun
+    {
+        $run = ScrapeRun::create([
+            'type' => ScrapeRun::TYPE_DISCOVER_ATS,
+            'target' => $ats,
+            'status' => ScrapeRun::STATUS_QUEUED,
+            'triggered_by' => $triggeredBy,
+        ]);
+
+        RunAtsDiscoveryJob::dispatch($ats, $run->id, $maxPages);
+
+        return $run;
+    }
+
+    /**
+     * @param  array<int, int>|null  $boardIds
+     */
+    public function dispatchAtsCheck(
+        string $ats,
+        string $triggeredBy = 'manual',
+        bool $allAges = false,
+        ?int $limit = null,
+        ?array $boardIds = null,
+    ): ScrapeRun {
+        $run = ScrapeRun::create([
+            'type' => ScrapeRun::TYPE_CHECK_ATS,
+            'target' => $ats,
+            'status' => ScrapeRun::STATUS_QUEUED,
+            'triggered_by' => $triggeredBy,
+        ]);
+
+        RunAtsCheckJob::dispatch($ats, $run->id, $allAges, $limit, $boardIds);
+
+        return $run;
+    }
+
+    public function dispatchSourceScrape(string $source, string $triggeredBy = 'manual'): ScrapeRun
+    {
+        $run = ScrapeRun::create([
+            'type' => ScrapeRun::TYPE_AGGREGATE_SOURCE,
+            'target' => $source,
+            'status' => ScrapeRun::STATUS_QUEUED,
+            'triggered_by' => $triggeredBy,
+        ]);
+
+        RunSourceScrapeJob::dispatch($source, $run->id);
+
+        return $run;
+    }
+}

@@ -1,0 +1,148 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\RunAtsCheckJob;
+use App\Jobs\RunAtsDiscoveryJob;
+use App\Jobs\RunSourceScrapeJob;
+use App\Models\AtsBoard;
+use App\Models\ScrapeRun;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class ScrapeControlTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_boards_page_lists_boards_with_provider_summary(): void
+    {
+        $user = User::factory()->create();
+        AtsBoard::create(['ats' => 'ashby', 'slug' => 'stripe', 'board_url' => 'https://jobs.ashbyhq.com/stripe', 'api_url' => 'https://example.com/api', 'open_jobs' => 3, 'is_active' => true]);
+        AtsBoard::create(['ats' => 'ashby', 'slug' => 'muted-co', 'board_url' => 'https://jobs.ashbyhq.com/muted-co', 'api_url' => 'https://example.com/api2', 'open_jobs' => 0, 'is_active' => false]);
+
+        $this->actingAs($user)->get('/boards?active_filter=inactive')
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Boards/Index')
+                ->has('boards.data', 1)
+                ->where('boards.data.0.slug', 'muted-co')
+                ->where('summary.ashby.total_boards', 2)
+                ->where('summary.ashby.active_boards', 1)
+            );
+    }
+
+    public function test_muting_a_board_toggles_its_active_flag(): void
+    {
+        $user = User::factory()->create();
+        $board = AtsBoard::create(['ats' => 'ashby', 'slug' => 'stripe', 'api_url' => 'https://example.com/api', 'is_active' => true]);
+
+        $this->actingAs($user)->patch("/boards/{$board->id}/toggle")->assertRedirect();
+        $this->assertFalse($board->fresh()->is_active);
+
+        $this->actingAs($user)->patch("/boards/{$board->id}/toggle")->assertRedirect();
+        $this->assertTrue($board->fresh()->is_active);
+    }
+
+    public function test_checking_one_board_queues_an_ats_run_for_that_board(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $board = AtsBoard::create(['ats' => 'ashby', 'slug' => 'stripe', 'api_url' => 'https://example.com/api', 'is_active' => true]);
+
+        $this->actingAs($user)->post("/boards/{$board->id}/check")->assertRedirect();
+
+        Queue::assertPushed(RunAtsCheckJob::class);
+        $this->assertDatabaseHas('scrape_runs', ['type' => ScrapeRun::TYPE_CHECK_ATS, 'target' => 'ashby']);
+    }
+
+    public function test_unknown_provider_check_returns_404(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post('/boards/providers/not-real/check')->assertNotFound();
+    }
+
+    public function test_scrape_monitor_renders_runs_and_selected_log(): void
+    {
+        $user = User::factory()->create();
+        $run = ScrapeRun::create([
+            'type' => ScrapeRun::TYPE_CHECK_ATS,
+            'target' => 'ashby',
+            'status' => ScrapeRun::STATUS_COMPLETED,
+            'triggered_by' => 'manual',
+            'output_log' => 'checked 4 boards',
+        ]);
+
+        $this->actingAs($user)->get("/runs?run={$run->id}")
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Runs/Index')
+                ->has('runs', 1)
+                ->where('selectedRun.id', $run->id)
+                ->where('selectedRun.output_log', 'checked 4 boards')
+            );
+    }
+
+    public function test_ats_check_run_is_queued_for_a_valid_provider(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post('/runs/ats-check', ['ats' => 'ashby', 'limit' => 50, 'all_ages' => true])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        Queue::assertPushed(RunAtsCheckJob::class);
+    }
+
+    public function test_ats_check_rejects_an_unknown_provider(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post('/runs/ats-check', ['ats' => 'bogus'])
+            ->assertSessionHasErrors('ats');
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_discovery_run_is_queued_for_a_valid_provider(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post('/runs/ats-discovery', ['ats' => 'lever', 'max_pages' => 5])
+            ->assertRedirect();
+
+        Queue::assertPushed(RunAtsDiscoveryJob::class);
+    }
+
+    public function test_source_scrape_is_queued_for_a_known_source(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $source = array_key_first(config('scraper.sources'));
+
+        $this->actingAs($user)
+            ->post('/runs/source', ['source' => $source])
+            ->assertRedirect();
+
+        Queue::assertPushed(RunSourceScrapeJob::class);
+    }
+
+    public function test_source_scrape_rejects_an_unknown_source(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post('/runs/source', ['source' => 'not-a-source'])
+            ->assertSessionHasErrors('source');
+
+        Queue::assertNothingPushed();
+    }
+}

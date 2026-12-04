@@ -1,0 +1,134 @@
+name: careersift
+
+x-laravel-env: &laravel-env
+  APP_ENV: ${APP_ENV:-local}
+  APP_DEBUG: ${APP_DEBUG:-true}
+  APP_URL: ${APP_URL:-http://localhost:8000}
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_PORT: 5432
+  DB_DATABASE: job_scraper
+  DB_USERNAME: job_scraper
+  DB_PASSWORD: ${POSTGRES_PASSWORD:-secret}
+  QUEUE_CONNECTION: redis
+  CACHE_STORE: redis
+  SESSION_DRIVER: redis
+  REDIS_HOST: redis
+  SCRAPER_PYTHON_BIN: /app/scraper/.venv/bin/python
+  SCRAPER_PATH: /app/scraper
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: careersift:local
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./web/.env
+    environment:
+      <<: *laravel-env
+    volumes:
+      - scraper_runs:/app/web/storage/app/scraper-runs
+      - ./scraper/data:/app/scraper/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # General API & ATS queue worker (fast HTTP threads)
+  worker:
+    image: careersift:local
+    command: php artisan queue:work redis --queue=default --sleep=3 --tries=1 --timeout=3700
+    env_file:
+      - ./web/.env
+    environment:
+      <<: *laravel-env
+    volumes:
+      - scraper_runs:/app/web/storage/app/scraper-runs
+      - ./scraper/data:/app/scraper/data
+    depends_on:
+      app:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Dedicated single-concurrency Playwright browser worker (protects Chromium memory & .pw_profile locks)
+  browser-worker:
+    image: careersift:local
+    command: php artisan queue:work redis --queue=browser --sleep=3 --tries=1 --timeout=700
+    env_file:
+      - ./web/.env
+    environment:
+      <<: *laravel-env
+    volumes:
+      - scraper_runs:/app/web/storage/app/scraper-runs
+      - ./scraper/data:/app/scraper/data
+      - ./scraper/.pw_profile:/app/scraper/.pw_profile
+    shm_size: "1gb"
+    depends_on:
+      app:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  scheduler:
+    image: careersift:local
+    command: php artisan schedule:work
+    env_file:
+      - ./web/.env
+    environment:
+      <<: *laravel-env
+    volumes:
+      - scraper_runs:/app/web/storage/app/scraper-runs
+      - ./scraper/data:/app/scraper/data
+    depends_on:
+      app:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: job_scraper
+      POSTGRES_USER: job_scraper
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-secret}
+    ports:
+      - "54329:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U job_scraper"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+    # Pinned to the volume created before the rename so existing Postgres data is kept.
+    # Remove this `name:` line to start with a fresh careersift_pg_data volume.
+    name: jobscraper_pg_data
+  scraper_runs:

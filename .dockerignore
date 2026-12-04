@@ -1,0 +1,14 @@
+.git
+.idea
+.venv
+scraper/.venv
+scraper/.pw_profile
+web/vendor
+web/node_modules
+web/public/build
+web/.env
+web/database/database.sqlite
+web/storage/app/scraper-runs
+web/storage/logs/*
+__pycache__
+*.pyc
