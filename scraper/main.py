@@ -7,7 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
 
-from config_loader import apply_ats_direct_overrides, emit_result_json, load_config
+from config_loader import apply_ats_direct_overrides, emit_result_json, filter_job_posts, load_config
 from models import JobPost
 from sources import load_all_sources
 
@@ -23,19 +23,22 @@ USER_AGENT = (
 )
 
 AUTH_PORTALS = [
-    ("Jobright", "https://jobright.ai/"),
-    ("Wellfound", "https://wellfound.com/login"),
-    ("HiringCafe", "https://hiring.cafe/"),
-    ("DailyRemote", "https://dailyremote.com/"),
-    ("TechJobsForGood", "https://techjobsforgood.com/"),
-    ("WorkAtStartup", "https://workatastartup.com/"),
-    ("Jobright", "https://jobright.ai/"),
-    ("Wellfound", "https://wellfound.com/login"),
-    ("HiringCafe", "https://hiring.cafe/"),
-    ("DailyRemote", "https://dailyremote.com/"),
-    ("TechJobsForGood", "https://techjobsforgood.com/"),
-    ("WorkAtStartup", "https://workatastartup.com/"),
     ("BeBee US", "https://www.bebee.com/"),
+    ("DailyRemote", "https://dailyremote.com/"),  
+    ("DynamiteJobs", "https://www.dynamitejobs.com/"),
+    ("ForwardDeploy", "https://www.forwarddeploy.com/"),
+    ("FourDayWeek", "https://www.fourdayweek.com/"),
+    ("HiringCafe", "https://hiring.cafe/"),
+    ("HNHiring", "https://hnhiring.com/"),
+    ("Jobright", "https://jobright.ai/"),
+    ("ReactJobs", "https://reactjobs.co/"),
+    ("TechJobsForGood", "https://techjobsforgood.com/"),
+    ("TheMuse", "https://www.themuse.com/"),
+    ("TotalJobs", "https://www.totaljobs.com/"),
+    ("Wellfound", "https://wellfound.com/login"),
+    ("Workable", "https://www.workable.com/"),
+    ("WorkAtStartup", "https://workatastartup.com/"),
+   
 ]
 
 
@@ -219,7 +222,12 @@ def main():
                     public_context.close()
                     browser.close()
 
-    # 3. Deduplicate by URL and persist
+    # 3. Apply Laravel filter settings (when --config is provided) and deduplicate by URL
+    if config:
+        before_count = len(collected)
+        collected = filter_job_posts(collected, config)
+        print(f"Applied config filters: {len(collected)}/{before_count} jobs kept.")
+
     new_rows: list[dict] = []
     for job in collected:
         if not job.url or job.url in seen_urls:

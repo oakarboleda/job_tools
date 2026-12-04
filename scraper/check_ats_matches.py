@@ -256,7 +256,8 @@ def main() -> None:
     ats_label = ", ".join(boards_by_ats.keys())
     print(
         f"Scanning {len(all_boards)} boards ({ats_label}) "
-        f"(role filter + US"
+        f"(role filter"
+        f"{' + US-only' if ats_direct.USA_ONLY else ''}"
         f"{' + remote-only' if ats_direct.REMOTE_ONLY else ''}"
         f"{'' if args.all_ages else f' + posted ≤{ats_direct.MAX_POST_AGE_DAYS}d'}"
         f", {workers} workers)..."

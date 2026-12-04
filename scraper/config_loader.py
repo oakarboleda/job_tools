@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,10 @@ def apply_ats_direct_overrides(config: dict[str, Any]) -> dict[str, Any]:
         ats_direct.REMOTE_ONLY = bool(config["remote_only"])
         applied["remote_only"] = ats_direct.REMOTE_ONLY
 
+    if "usa_only" in config and config["usa_only"] is not None:
+        ats_direct.USA_ONLY = bool(config["usa_only"])
+        applied["usa_only"] = ats_direct.USA_ONLY
+
     if "max_post_age_days" in config and config["max_post_age_days"] is not None:
         ats_direct.MAX_POST_AGE_DAYS = max(1, int(config["max_post_age_days"]))
         applied["max_post_age_days"] = ats_direct.MAX_POST_AGE_DAYS
@@ -60,6 +65,40 @@ def apply_ats_direct_overrides(config: dict[str, Any]) -> dict[str, Any]:
         applied["title_exclude_regex"] = title_exc.strip()
 
     return applied
+
+
+def filter_job_posts(jobs: list[Any], config: dict[str, Any]) -> list[Any]:
+    """
+    Filter JobPost objects collected from any source using the active
+    Laravel-managed filter settings (title regexes, remote_only, usa_only,
+    and max_post_age_days).
+    """
+    if not config or not jobs:
+        return jobs
+
+    import sources.ats_direct as ats_direct
+
+    cutoff = datetime.now(timezone.utc) - timedelta(days=ats_direct.MAX_POST_AGE_DAYS)
+    filtered: list[Any] = []
+
+    for job in jobs:
+        title = getattr(job, "title", "") or ""
+        if not ats_direct._matches_role_filter(title):
+            continue
+
+        location = getattr(job, "location", "") or ""
+        arrangement = (getattr(job, "work_arrangement", "") or "").lower()
+        is_remote = True if "remote" in arrangement else None
+        if not ats_direct._is_us_eligible(location, is_remote=is_remote):
+            continue
+
+        posted_at = getattr(job, "posted_at", "") or ""
+        if not ats_direct._is_recent(posted_at, cutoff):
+            continue
+
+        filtered.append(job)
+
+    return filtered
 
 
 def emit_result_json(payload: dict[str, Any]) -> None:

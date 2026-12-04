@@ -102,7 +102,8 @@ JOIN_FILE = DATA_DIR / "join_company_ids.json"
 MAX_BOARDS_PER_ATS: int | None = None
 MAX_POST_AGE_DAYS = 3
 MAX_WORKERS = 20
-REMOTE_ONLY = True  # Set True to drop hybrid/on-site US roles and keep only Remote US roles
+REMOTE_ONLY = True  # Set True to drop hybrid/on-site roles and keep only Remote roles
+USA_ONLY = True     # Set True to drop non-US roles and keep only US-eligible roles
 
 TITLE_INCLUDE_RE = re.compile(
     r"\b(software|full[- ]?stack|back[- ]?end|front[- ]?end|platform|systems|infrastructure|distributed|web|product|staff|principal|founding)\b.*\b(engineer|developer|architect)\b"
@@ -180,19 +181,22 @@ def _infer_work_mode(location: str, is_remote: bool | None = None) -> str:
 
 
 def _is_us_eligible(location: str, country_code: str = "", is_remote: bool | None = None) -> bool:
-    """Rejects non-US locations and confirms US or open-remote eligibility."""
+    """Applies REMOTE_ONLY and (when enabled) USA_ONLY location eligibility checks."""
     loc = (location or "").strip()
     cc = (country_code or "").strip().upper()
+
+    work_mode = _infer_work_mode(loc, is_remote)
+    if REMOTE_ONLY and work_mode != "Remote":
+        return False
+
+    if not USA_ONLY:
+        return True
 
     if cc and cc not in ("US", "USA", "UNITED STATES"):
         return False
 
     # Reject non-US strings unless the listing explicitly includes a US option (e.g., "Remote - US / Canada")
     if loc and NON_US_LOCATION_RE.search(loc) and not US_EXPLICIT_RE.search(loc):
-        return False
-
-    work_mode = _infer_work_mode(loc, is_remote)
-    if REMOTE_ONLY and work_mode != "Remote":
         return False
 
     if cc in ("US", "USA", "UNITED STATES"):
