@@ -36,7 +36,12 @@ Schedule::call(function (ScrapeDispatcher $dispatcher) {
 
 // Weekly on Sundays at 03:00 UTC: refresh discovered ATS boards from Common Crawl / registries
 Schedule::call(function (ScrapeDispatcher $dispatcher) {
-    foreach (array_keys(config('scraper.ats_providers', [])) as $ats) {
+    $discoverable = array_diff(
+        array_keys(config('scraper.ats_providers', [])),
+        config('scraper.manual_providers', []),
+    );
+
+    foreach ($discoverable as $ats) {
         $dispatcher->dispatchAtsDiscovery($ats, 'schedule');
     }
 })->weeklyOn(0, '03:00')->name('scraper:weekly-discovery');
@@ -48,3 +53,6 @@ Schedule::call(function () {
         ->where('last_seen_at', '<', now()->subDays(14))
         ->update(['is_active' => false]);
 })->dailyAt('02:00')->name('scraper:deactivate-stale');
+
+// Every 5 minutes: record Horizon queue & job metrics snapshots
+Schedule::command('horizon:snapshot')->everyFiveMinutes();

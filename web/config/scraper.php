@@ -29,7 +29,12 @@ return [
         'icims' => 'iCIMS',
         'join' => 'JOIN',
         'paylocity' => 'Paylocity',
+        'talentbrew' => 'TalentBrew',
     ],
+
+    // Providers whose boards are maintained by hand in scraper/data/{ats}.json.
+    // They appear on the boards page but are skipped by weekly CDX discovery.
+    'manual_providers' => ['talentbrew'],
 
     'sources' => [
         'ats_direct' => ['name' => 'ATS Direct', 'group' => 'api', 'requires_browser' => false, 'requires_auth' => false],
