@@ -45,7 +45,7 @@ export default function Edit({ settings, googleConnected, googleEmail, googleCon
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.put('/resume-settings', { preserveScroll: true });
+        form.put('/resumes/settings', { preserveScroll: true });
     };
 
     const loadChildren = async (nextParent: string, mimeType?: string) => {

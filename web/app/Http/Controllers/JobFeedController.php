@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AtsBoard;
 use App\Models\JobApplication;
 use App\Models\JobPosting;
 use Illuminate\Http\RedirectResponse;
@@ -108,13 +109,23 @@ class JobFeedController extends Controller
                 'active_jobs' => JobPosting::query()->where('is_active', true)->count(),
                 'remote_jobs' => JobPosting::query()->where('is_active', true)->where('work_arrangement', 'like', '%Remote%')->count(),
                 'tracked_jobs' => JobApplication::query()->where('user_id', $userId)->where('status', '!=', 'dismissed')->count(),
-                'active_boards' => \App\Models\AtsBoard::query()->where('is_active', true)->count(),
+                'active_boards' => AtsBoard::query()->where('is_active', true)->count(),
             ],
             'applicationStatuses' => $applicationStatuses,
             'selectedJob' => $selectedJob ? $this->presentJob($selectedJob, withDescription: true) : null,
             'selectedStatus' => $selectedStatus,
             'statuses' => JobApplication::STATUSES,
         ]);
+    }
+
+    public function prepareResume(Request $request, JobPosting $job): RedirectResponse
+    {
+        $application = $request->user()->jobApplications()->firstOrCreate(
+            ['job_posting_id' => $job->id],
+            ['status' => 'saved'],
+        );
+
+        return to_route('applications.resume', $application);
     }
 
     public function setStatus(Request $request, JobPosting $job): RedirectResponse

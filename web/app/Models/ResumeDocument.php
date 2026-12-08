@@ -49,6 +49,8 @@ class ResumeDocument extends Model
 
         return [
             'id' => $this->id,
+            'positionId' => $job->id,
+            'prepareUrl' => route('applications.resume', $this->job_application_id, absolute: false),
             'version' => $this->version_label,
             'company' => $snapshot['company'] ?? $job->company,
             'title' => $snapshot['title'] ?? $job->title,

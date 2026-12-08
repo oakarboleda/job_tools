@@ -26,6 +26,7 @@ Route::middleware('auth')->group(function () {
     Route::redirect('/', '/jobs');
 
     Route::get('/jobs', [JobFeedController::class, 'index'])->name('jobs.index');
+    Route::post('/jobs/{job}/resume', [JobFeedController::class, 'prepareResume'])->name('jobs.resume');
     Route::post('/jobs/{job}/status', [JobFeedController::class, 'setStatus'])->name('jobs.status');
 
     Route::get('/tracker', [ApplicationTrackerController::class, 'index'])->name('tracker.index');
@@ -59,8 +60,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/profile/resumes', [ProfileController::class, 'uploadResume'])->name('profile.resumes.store');
     Route::put('/profile/library', [ProfileController::class, 'updateLibrary'])->name('profile.library.update');
 
-    Route::get('/resume-settings', [ResumeSettingsController::class, 'edit'])->name('resume-settings.edit');
-    Route::put('/resume-settings', [ResumeSettingsController::class, 'update'])->name('resume-settings.update');
+    Route::get('/resumes', [ResumePrepController::class, 'index'])->name('resumes.index');
+    Route::redirect('/resume-settings', '/resumes');
+    Route::get('/resumes/settings', [ResumeSettingsController::class, 'edit'])->name('resume-settings.edit');
+    Route::put('/resumes/settings', [ResumeSettingsController::class, 'update'])->name('resume-settings.update');
     Route::get('/google/redirect', [GoogleOAuthController::class, 'redirect'])->name('google.redirect');
     Route::get('/google/callback', [GoogleOAuthController::class, 'callback'])->name('google.callback');
     Route::post('/google/disconnect', [GoogleOAuthController::class, 'disconnect'])->name('google.disconnect');

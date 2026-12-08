@@ -76,14 +76,32 @@ class ResumeDocumentIdempotencyTest extends TestCase
             'last_seen_at' => now(),
             'is_active' => true,
         ]);
-        $application = $owner->jobApplications()->create(['job_posting_id' => $posting->id, 'status' => 'saved']);
+        $this->actingAs($owner)->post("/jobs/{$posting->id}/resume")->assertRedirect();
+        $application = $owner->jobApplications()->sole();
+        $this->assertSame($posting->id, $application->job_posting_id);
+        $this->assertSame('saved', $application->status);
+        $application->update(['status' => 'interviewing']);
+        $this->post("/jobs/{$posting->id}/resume")->assertRedirect("/applications/{$application->id}/resume");
+        $this->assertSame('interviewing', $application->fresh()->status);
+
         $library = [
-            'jobTitles' => [], 'skills' => [], 'keywords' => [], 'summaries' => [], 'bulletKeywords' => [],
-            'employment' => [['employerId' => 'role', 'company' => 'Previous employer']],
-            'bullets' => [['bulletId' => 'first', 'employerId' => 'role', 'existingBullet' => 'Built reports.', 'status' => 'approved']],
+            'jobTitles' => [], 'keywords' => [], 'bulletKeywords' => [],
+            'skills' => [
+                ['skillId' => 'php', 'skill' => 'PHP', 'verified' => 'yes'],
+                ['skillId' => 'unverified', 'skill' => 'Unverified skill'],
+            ],
+            'summaries' => [['summaryId' => 'summary', 'summary' => 'Built reporting tools <safely>.', 'status' => 'approved']],
+            'employment' => [
+                ['employerId' => 'role', 'company' => 'Previous employer'],
+                ['employerId' => 'another-role', 'company' => 'Earlier employer'],
+            ],
+            'bullets' => [
+                ['bulletId' => 'first', 'employerId' => 'role', 'existingBullet' => 'Built reports.', 'status' => 'approved'],
+                ['bulletId' => 'second', 'employerId' => 'another-role', 'existingBullet' => 'Built dashboards.', 'status' => 'approved'],
+            ],
         ];
         $this->actingAs($owner)->put('/profile/library', ['library' => $library])->assertSessionHasNoErrors();
-        $bullet = $owner->profileBullets()->firstOrFail();
+        $bullet = $owner->profileBullets()->where('existing_bullet', 'Built reports.')->firstOrFail();
         $url = "/applications/{$application->id}/resume/profile";
         $payload = ['generationId' => (string) Str::uuid(), 'bullets' => [['id' => $bullet->id, 'score' => 18.25]]];
 
@@ -92,18 +110,41 @@ class ResumeDocumentIdempotencyTest extends TestCase
             ->assertJsonPath('document.bullets.0.score', 18.25);
         $documentUrl = $response->json('document.url');
         $bullet->update(['existing_bullet' => 'Rewrote reports.']);
+        $owner->profileEmployments()->where('company', 'Earlier employer')->update(['company' => 'Renamed employer']);
         $this->postJson($url, $payload)->assertOk()->assertJsonPath('document.bullets.0.text', 'Built reports.');
         $this->assertDatabaseCount('resume_documents', 1);
         $this->get($documentUrl)->assertInertia(fn (Assert $page) => $page
-            ->component('Profile/ResumeDocument')->where('snapshot.bullets.0.text', 'Built reports.')->etc());
+            ->component('Profile/ResumeDocument')
+            ->where('title', 'Engineer')
+            ->where('documentHtml', fn (string $html): bool => str_contains($html, 'Earlier employer')
+                && str_contains($html, 'Built reports.')
+                && str_contains($html, 'Built reporting tools &lt;safely&gt;.')
+                && str_contains($html, 'PHP')
+                && ! str_contains($html, 'Unverified skill')
+                && ! str_contains($html, 'Built dashboards.'))
+            ->etc());
         $this->get('/profile')->assertInertia(fn (Assert $page) => $page
             ->has('documents', 1)->where('documents.0.bullets.0.score', 18.25)->etc());
         $this->get("/applications/{$application->id}/resume")->assertInertia(fn (Assert $page) => $page
             ->has('documents', 1)->where('documents.0.bullets.0.text', 'Built reports.')->etc());
 
+        $this->postJson($url, ['generationId' => (string) Str::uuid(), 'bullets' => []])
+            ->assertOk()->assertJsonPath('document.bullets', []);
+
+        $this->get('/resume-settings')->assertRedirect('/resumes');
+        $this->get('/resumes')->assertInertia(fn (Assert $page) => $page
+            ->component('Resumes/Index')->has('documents', 2)
+            ->where('documents.0.positionId', $posting->id)
+            ->where('documents.1.positionId', $posting->id)
+            ->where('documents.0.prepareUrl', "/applications/{$application->id}/resume")
+            ->etc());
+        $this->get('/resumes/settings')->assertInertia(fn (Assert $page) => $page
+            ->component('ResumeSettings/Edit')->etc());
+
         $otherApplication = $other->jobApplications()->create(['job_posting_id' => $posting->id, 'status' => 'saved']);
         $this->actingAs($other)->get($documentUrl)->assertNotFound();
         $this->get('/profile')->assertInertia(fn (Assert $page) => $page->has('documents', 0)->etc());
+        $this->get('/resumes')->assertInertia(fn (Assert $page) => $page->has('documents', 0)->etc());
         $payload['generationId'] = (string) Str::uuid();
         $this->postJson("/applications/{$otherApplication->id}/resume/profile", $payload)
             ->assertUnprocessable()->assertJsonValidationErrors('bullets');

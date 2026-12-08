@@ -1,8 +1,11 @@
 import { Link } from '@inertiajs/react';
+import BulletScore from './BulletScore';
 import { cardClass } from './styles';
 
 export type SavedResume = {
     id: number;
+    positionId: number;
+    prepareUrl: string;
     version: string | null;
     company: string;
     title: string;
@@ -12,6 +15,13 @@ export type SavedResume = {
 };
 
 export default function ResumeHistory({ documents }: { documents: SavedResume[] }) {
+    const byPosition = new Map<number, SavedResume[]>();
+    for (const resume of documents) {
+        const versions = byPosition.get(resume.positionId) ?? [];
+        versions.push(resume);
+        byPosition.set(resume.positionId, versions);
+    }
+
     return (
         <section className={`${cardClass} p-5`} aria-labelledby="resume-history-heading">
             <h2 id="resume-history-heading" className="mb-3 font-semibold text-slate-900">Generated résumés</h2>
@@ -30,26 +40,38 @@ export default function ResumeHistory({ documents }: { documents: SavedResume[] 
                                 <th scope="col" className="p-2">Document</th>
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {documents.map((resume) => {
-                                const average = resume.bullets.length
-                                    ? resume.bullets.reduce((total, bullet) => total + bullet.score, 0) / resume.bullets.length
-                                    : null;
-                                return (
-                                    <tr key={resume.id} className="align-top">
-                                        <td className="p-2"><strong>{resume.title}</strong><br />{resume.company}</td>
-                                        <td className="p-2">{resume.version ?? '—'}</td>
-                                        <td className="p-2 whitespace-nowrap">
-                                            <time dateTime={resume.createdAt}>{new Date(resume.createdAt).toLocaleDateString()}</time>
-                                        </td>
-                                        <td className="min-w-32 p-2">
-                                            {resume.bullets.length ? (
-                                                <details>
-                                                    <summary className="cursor-pointer">{resume.bullets.length} selected</summary>
-                                                    <ul className="mt-2 max-w-md list-disc space-y-1 pl-4">
-                                                        {resume.bullets.map((bullet) => (
-                                                            <li key={bullet.id}>{bullet.text} <span className="text-slate-500">({bullet.score.toFixed(2)} points)</span></li>
-                                                        ))}
+                        {[...byPosition.entries()].map(([positionId, versions]) => (
+                            <tbody key={positionId} className="divide-y divide-slate-100 border-b border-slate-200">
+                                {versions.map((resume, index) => {
+                                    const highestScore = resume.bullets.reduce((highest, bullet) => Math.max(highest, bullet.score), 0);
+                                    const average = resume.bullets.length
+                                        ? resume.bullets.reduce((total, bullet) => total + bullet.score, 0) / resume.bullets.length
+                                        : null;
+                                    return (
+                                        <tr key={resume.id} className="align-top">
+                                            {index === 0 && (
+                                                <th scope="rowgroup" rowSpan={versions.length} className="min-w-40 p-2 font-normal">
+                                                    <Link href={resume.prepareUrl} className="font-semibold text-indigo-700 underline">{resume.title}</Link>
+                                                    <span className="block">{resume.company}</span>
+                                                </th>
+                                            )}
+                                            <td className="p-2">{resume.version ?? '—'}</td>
+                                            <td className="p-2 whitespace-nowrap">
+                                                <time dateTime={resume.createdAt}>{new Date(resume.createdAt).toLocaleDateString()}</time>
+                                            </td>
+                                            <td className="min-w-32 p-2">
+                                                {resume.bullets.length ? (
+                                                    <details>
+                                                        <summary className="cursor-pointer">{resume.bullets.length} selected</summary>
+                                                        <ul className="mt-2 max-w-md list-disc space-y-1 pl-4">
+                                                            {resume.bullets.map((bullet) => (
+                                                                <li key={bullet.id}>
+                                                                    <div className="flex items-start justify-between gap-3">
+                                                                        <span>{bullet.text}</span>
+                                                                        <BulletScore score={bullet.score} max={highestScore} />
+                                                                    </div>
+                                                                </li>
+                                                            ))}
                                                     </ul>
                                                 </details>
                                             ) : '—'}
@@ -65,7 +87,8 @@ export default function ResumeHistory({ documents }: { documents: SavedResume[] 
                                     </tr>
                                 );
                             })}
-                        </tbody>
+                            </tbody>
+                        ))}
                     </table>
                 </div>
             )}

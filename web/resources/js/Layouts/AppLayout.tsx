@@ -6,7 +6,7 @@ const NAV_ITEMS = [
     { href: '/jobs', label: 'Job Feed' },
     { href: '/tracker', label: 'Tracker' },
     { href: '/profile', label: 'Profile' },
-    { href: '/resume-settings', label: 'Résumé' },
+    { href: '/resumes', label: 'Résumés' },
     { href: '/boards', label: 'ATS Boards' },
     { href: '/runs', label: 'Scrape Monitor' },
     { href: '/settings', label: 'Filters' },
@@ -36,7 +36,7 @@ export default function AppLayout({ title, children }: Props) {
                         </Link>
                         <nav className="flex flex-wrap gap-1 text-sm">
                             {NAV_ITEMS.map((item) => {
-                                const active = currentPath === item.href;
+                                const active = currentPath === item.href || currentPath.startsWith(`${item.href}/`);
 
                                 return (
                                     <Link

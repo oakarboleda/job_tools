@@ -1,11 +1,12 @@
 import { Link, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
+import BulletScore from '../../Components/BulletScore';
 import ResumeHistory, { type SavedResume } from '../../Components/ResumeHistory';
 import { cardClass, primaryButtonClass, secondaryButtonClass } from '../../Components/styles';
 import AppLayout from '../../Layouts/AppLayout';
 import { isApproved } from '../../resume/approval';
 import type { ContentLibrary } from '../../resume/library-types';
-import { buildJdTermIndex, scoreBullet } from '../../resume/match';
+import { buildJdTermIndex, scoreBullet, type RankedBullet } from '../../resume/match';
 import { createGenerationId } from '../../resume/versioning';
 
 type Props = {
@@ -36,6 +37,14 @@ export default function ResumePrep({ application, profileLibrary, documents }: P
             .map((bullet) => scoreBullet(bullet, required, preferred, description, profileLibrary.bulletKeywords, profileLibrary.keywords, index))
             .sort((left, right) => right.score - left.score);
     }, [application, profileLibrary]);
+    const highestScore = ranked[0]?.score ?? 0;
+    const rankedByEmployment = new Map<string, RankedBullet[]>();
+    for (const candidate of ranked) {
+        const employerId = candidate.bullet.employerId;
+        const candidates = rankedByEmployment.get(employerId) ?? [];
+        candidates.push(candidate);
+        rankedByEmployment.set(employerId, candidates);
+    }
     const selected = ranked.filter(({ bullet }) => selectedIds.includes(bullet.bulletId));
 
     function toggle(id: string) {
@@ -45,7 +54,7 @@ export default function ResumePrep({ application, profileLibrary, documents }: P
     }
 
     async function save() {
-        if (busy || selected.length === 0) return;
+        if (busy || profileLibrary.employment.length === 0) return;
 
         const id = generationId ?? createGenerationId();
         setGenerationId(id);
@@ -103,31 +112,45 @@ export default function ResumePrep({ application, profileLibrary, documents }: P
                     </details>
                 )}
                 <section className={`${cardClass} space-y-4 p-5`}>
-                    <h2 className="font-semibold text-slate-900">Select experience bullets</h2>
-                    {ranked.length === 0 ? (
+                    <h2 className="font-semibold text-slate-900">Employment and experience bullets</h2>
+                    {profileLibrary.employment.length === 0 ? (
                         <p className="text-sm text-slate-600">
-                            <Link className="text-indigo-700 underline" href="/profile">Add or approve bullets in Profile</Link> to start.
+                            <Link className="text-indigo-700 underline" href="/profile">Add employment in Profile</Link> to start.
                         </p>
                     ) : (
-                        <fieldset disabled={busy} className="divide-y divide-slate-100">
-                            <legend className="sr-only">Approved Profile bullets ranked for this job</legend>
-                            {ranked.map(({ bullet, score }) => {
-                                const role = profileLibrary.employment.find((row) => row.employerId === bullet.employerId);
+                        <>
+                            <p className="text-sm text-slate-600">
+                                All employment entries will be included. Choose the bullets you want under each role.
+                            </p>
+                            {profileLibrary.employment.map((role) => {
+                                const candidates = rankedByEmployment.get(role.employerId) ?? [];
+                                const dates = [role.start, role.end].filter(Boolean).join(' – ');
                                 return (
-                                    <label key={bullet.bulletId} className="flex cursor-pointer items-start gap-3 py-3 text-sm">
-                                        <input className="mt-1" type="checkbox" checked={selectedIds.includes(bullet.bulletId)}
-                                            onChange={() => toggle(bullet.bulletId)} />
-                                        <span className="min-w-0 flex-1">
-                                            <span className="block text-slate-900">{bullet.existingBullet}</span>
-                                            <span className="text-slate-500">{role?.company} {role?.originalTitle && `· ${role.originalTitle}`}</span>
-                                        </span>
-                                        <span className="shrink-0 text-slate-600">{score.toFixed(2)} points</span>
-                                    </label>
+                                    <fieldset key={role.employerId} disabled={busy} className="rounded-lg border border-slate-200 px-4 pb-2">
+                                        <legend className="px-1 text-sm font-semibold text-slate-900">
+                                            {[role.originalTitle, role.company].filter(Boolean).join(' · ')}
+                                        </legend>
+                                        {dates && <p className="mt-1 text-sm text-slate-500">{dates}</p>}
+                                        {candidates.length === 0 ? (
+                                            <p className="py-2 text-sm text-slate-600">No approved bullets for this role.</p>
+                                        ) : (
+                                            <div className="divide-y divide-slate-100">
+                                                {candidates.map(({ bullet, score }) => (
+                                                    <label key={bullet.bulletId} className="flex cursor-pointer items-start gap-3 py-2 text-sm">
+                                                        <input className="mt-1" type="checkbox" checked={selectedIds.includes(bullet.bulletId)}
+                                                            onChange={() => toggle(bullet.bulletId)} />
+                                                        <span className="min-w-0 flex-1 text-slate-900">{bullet.existingBullet}</span>
+                                                        <BulletScore score={score} max={highestScore} />
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </fieldset>
                                 );
                             })}
-                        </fieldset>
+                        </>
                     )}
-                    <button type="button" className={primaryButtonClass} onClick={() => void save()} disabled={busy || selected.length === 0}>
+                    <button type="button" className={primaryButtonClass} onClick={() => void save()} disabled={busy || profileLibrary.employment.length === 0}>
                         {busy ? 'Saving…' : `Save résumé to Profile (${selected.length} selected)`}
                     </button>
                     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

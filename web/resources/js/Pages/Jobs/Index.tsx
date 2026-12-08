@@ -350,6 +350,10 @@ export default function Index({
                                 <a href={selectedJob.url} target="_blank" rel="noreferrer" className={primaryButtonClass}>
                                     Open posting ↗
                                 </a>
+                                <button type="button" className={secondaryButtonClass}
+                                    onClick={() => router.post(`/jobs/${selectedJob.id}/resume`)}>
+                                    Prepare résumé
+                                </button>
                                 {selectedStatus === 'applied' && (
                                     <span className="inline-flex items-center rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
                                         Applied

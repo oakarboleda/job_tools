@@ -7,6 +7,7 @@ use App\Models\ResumeDocument;
 use App\Services\ApplicationService;
 use App\Services\GoogleDocsService;
 use App\Services\ProfileLibraryService;
+use App\Services\ResumeTemplate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -22,6 +23,13 @@ class ResumePrepController extends Controller
         private ApplicationService $applications,
         private GoogleDocsService $docs,
     ) {}
+
+    public function index(Request $request): Response
+    {
+        return Inertia::render('Resumes/Index', [
+            'documents' => ResumeDocument::historyFor($request->user()),
+        ]);
+    }
 
     public function show(Request $request, JobApplication $application, ProfileLibraryService $libraries): Response
     {
@@ -56,7 +64,7 @@ class ResumePrepController extends Controller
         $this->applications->ensureOwner($user, $application);
         $data = $request->validate([
             'generationId' => ['required', 'uuid'],
-            'bullets' => ['required', 'list', 'min:1', 'max:100'],
+            'bullets' => ['present', 'list', 'max:100'],
             'bullets.*' => ['required', 'array:id,score'],
             'bullets.*.id' => ['required', 'string', 'max:100', 'distinct'],
             'bullets.*.score' => ['required', 'numeric', 'min:0', 'max:1000000'],
@@ -72,11 +80,17 @@ class ResumePrepController extends Controller
 
         $library = $libraries->load($user);
         $bullets = array_column($library['bullets'], null, 'bulletId');
-        $employment = array_column($library['employment'], null, 'employerId');
+        $employment = array_map(
+            fn (array $role): array => array_intersect_key(
+                $role,
+                array_flip(['employerId', 'company', 'originalTitle', 'start', 'end', 'location', 'employmentType']),
+            ),
+            $library['employment'],
+        );
         $selected = [];
         foreach ($data['bullets'] as $selection) {
             $bullet = $bullets[$selection['id']] ?? null;
-            if (! $bullet || ! in_array(strtolower(trim($bullet['status'])), ['approved', 'yes', 'true'], true)) {
+            if (! $bullet || ! $this->approved($bullet['status'])) {
                 throw ValidationException::withMessages(['bullets' => 'Select approved bullets from your profile.']);
             }
 
@@ -84,16 +98,20 @@ class ResumePrepController extends Controller
                 'id' => $bullet['bulletId'],
                 'text' => $bullet['existingBullet'],
                 'score' => round((float) $selection['score'], 2),
-                'employment' => array_intersect_key(
-                    $employment[$bullet['employerId']],
-                    array_flip(['employerId', 'company', 'originalTitle', 'start', 'end']),
-                ),
+                'employerId' => $bullet['employerId'],
             ];
+        }
+
+        if ($employment === []) {
+            throw ValidationException::withMessages(['employment' => 'Add employment in Profile before saving a résumé.']);
         }
 
         $job = $application->jobPosting;
         $contact = $user->applicantProfile?->autofillPayload() ?? [];
         $contact['email'] ??= $user->email;
+        $summary = collect($library['summaries'])->first(fn (array $row): bool => $this->approved($row['status']));
+        $skills = collect($library['skills'])->filter(fn (array $row): bool => $this->approved($row['verified']))
+            ->pluck('skill')->unique()->values()->all();
         $document = ResumeDocument::query()->firstOrCreate(
             ['generation_id' => $data['generationId']],
             [
@@ -105,6 +123,9 @@ class ResumePrepController extends Controller
                     'company' => $job->company,
                     'title' => $job->title,
                     'contact' => $contact,
+                    'summary' => $summary['summary'] ?? '',
+                    'skills' => $skills,
+                    'employment' => $employment,
                     'bullets' => $selected,
                 ],
                 'status' => ResumeDocument::STATUS_SAVED,
@@ -118,11 +139,27 @@ class ResumePrepController extends Controller
         return response()->json(['document' => $document->historyRow()]);
     }
 
-    public function showProfileDocument(Request $request, ResumeDocument $document): Response
+    public function showProfileDocument(Request $request, ResumeDocument $document, ResumeTemplate $template): Response
     {
         abort_unless($document->user_id === $request->user()->id && ($document->approved_snapshot['source'] ?? null) === 'profile', 404);
 
-        return Inertia::render('Profile/ResumeDocument', ['snapshot' => $document->approved_snapshot]);
+        $snapshot = $document->approved_snapshot;
+        if (! array_key_exists('employment', $snapshot)) {
+            $employment = [];
+            foreach ($snapshot['bullets'] as &$bullet) {
+                $role = $bullet['employment'];
+                $employment[$role['employerId']] = $role;
+                $bullet['employerId'] = $role['employerId'];
+                unset($bullet['employment']);
+            }
+            unset($bullet);
+            $snapshot['employment'] = array_values($employment);
+        }
+
+        return Inertia::render('Profile/ResumeDocument', [
+            'title' => $snapshot['title'],
+            'documentHtml' => $template->render($snapshot),
+        ]);
     }
 
     public function library(Request $request, JobApplication $application): JsonResponse
@@ -263,5 +300,10 @@ class ResumePrepController extends Controller
                 'status' => $document->status,
             ],
         ]);
+    }
+
+    private function approved(string $value): bool
+    {
+        return in_array(strtolower(trim($value)), ['approved', 'yes', 'true'], true);
     }
 }
