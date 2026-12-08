@@ -54,6 +54,8 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::get('/profile/documents/{document}', [ResumePrepController::class, 'showProfileDocument'])->name('profile.documents.show');
+    Route::post('/applications/{application}/resume/profile', [ResumePrepController::class, 'saveToProfile'])->name('applications.resume.profile');
     Route::post('/profile/resumes', [ProfileController::class, 'uploadResume'])->name('profile.resumes.store');
     Route::put('/profile/library', [ProfileController::class, 'updateLibrary'])->name('profile.library.update');
 

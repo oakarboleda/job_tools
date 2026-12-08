@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ResumeDocument;
 use App\Services\ProfileLibrarySchema;
 use App\Services\ProfileLibraryService;
 use App\Services\ProfileResumeImporter;
@@ -26,6 +27,7 @@ class ProfileController extends Controller
 
         return Inertia::render('Profile/Edit', [
             'library' => $library,
+            'documents' => fn () => ResumeDocument::historyFor($user),
             'libraryVersion' => $libraries->version($library),
             'imports' => $user->profileResumeImports()->latest('id')->limit(10)
                 ->get(['id', 'original_filename', 'status', 'error', 'created_at']),

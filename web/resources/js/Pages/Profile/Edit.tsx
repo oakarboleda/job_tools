@@ -2,6 +2,7 @@ import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { cardClass, inputClass, primaryButtonClass } from '../../Components/styles';
+import ResumeHistory, { type SavedResume } from '../../Components/ResumeHistory';
 import AppLayout from '../../Layouts/AppLayout';
 import type { ContentLibrary } from '../../resume/library-types';
 import LibraryEditor from './LibraryEditor';
@@ -32,6 +33,7 @@ type Props = {
     library: ContentLibrary;
     libraryVersion: string;
     imports: ImportRecord[];
+    documents: SavedResume[];
 };
 
 function contactValues(profile: ProfileContact): ProfileForm {
@@ -50,7 +52,7 @@ function contactValues(profile: ProfileContact): ProfileForm {
     };
 }
 
-export default function Edit({ profile, library, libraryVersion, imports }: Props) {
+export default function Edit({ profile, library, libraryVersion, imports, documents }: Props) {
     const form = useForm<ProfileForm>(contactValues(profile));
     const [draft, setDraft] = useState<{ library: ContentLibrary; version: string } | null>(null);
     const [uploading, setUploading] = useState(false);
@@ -144,6 +146,7 @@ export default function Edit({ profile, library, libraryVersion, imports }: Prop
                             setStaleLibrary(false);
                         } });
                     } : undefined} />
+                <ResumeHistory documents={documents} />
             </div>
         </AppLayout>
     );

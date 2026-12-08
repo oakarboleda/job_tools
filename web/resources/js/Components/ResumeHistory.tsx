@@ -1,0 +1,74 @@
+import { Link } from '@inertiajs/react';
+import { cardClass } from './styles';
+
+export type SavedResume = {
+    id: number;
+    version: string | null;
+    company: string;
+    title: string;
+    createdAt: string;
+    url: string | null;
+    bullets: { id: string; text: string; score: number }[];
+};
+
+export default function ResumeHistory({ documents }: { documents: SavedResume[] }) {
+    return (
+        <section className={`${cardClass} p-5`} aria-labelledby="resume-history-heading">
+            <h2 id="resume-history-heading" className="mb-3 font-semibold text-slate-900">Generated résumés</h2>
+            {documents.length === 0 ? (
+                <p className="text-sm text-slate-600">No résumés generated yet.</p>
+            ) : (
+                <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                        <thead className="border-b border-slate-200 text-slate-600">
+                            <tr>
+                                <th scope="col" className="p-2">Target role</th>
+                                <th scope="col" className="p-2">Version</th>
+                                <th scope="col" className="p-2">Generated</th>
+                                <th scope="col" className="p-2">Selected bullets</th>
+                                <th scope="col" className="p-2">Average bullet score</th>
+                                <th scope="col" className="p-2">Document</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {documents.map((resume) => {
+                                const average = resume.bullets.length
+                                    ? resume.bullets.reduce((total, bullet) => total + bullet.score, 0) / resume.bullets.length
+                                    : null;
+                                return (
+                                    <tr key={resume.id} className="align-top">
+                                        <td className="p-2"><strong>{resume.title}</strong><br />{resume.company}</td>
+                                        <td className="p-2">{resume.version ?? '—'}</td>
+                                        <td className="p-2 whitespace-nowrap">
+                                            <time dateTime={resume.createdAt}>{new Date(resume.createdAt).toLocaleDateString()}</time>
+                                        </td>
+                                        <td className="min-w-32 p-2">
+                                            {resume.bullets.length ? (
+                                                <details>
+                                                    <summary className="cursor-pointer">{resume.bullets.length} selected</summary>
+                                                    <ul className="mt-2 max-w-md list-disc space-y-1 pl-4">
+                                                        {resume.bullets.map((bullet) => (
+                                                            <li key={bullet.id}>{bullet.text} <span className="text-slate-500">({bullet.score.toFixed(2)} points)</span></li>
+                                                        ))}
+                                                    </ul>
+                                                </details>
+                                            ) : '—'}
+                                        </td>
+                                        <td className="p-2">{average === null ? '—' : average.toFixed(2)}</td>
+                                        <td className="p-2">
+                                            {resume.url && (resume.url.startsWith('/') ? (
+                                                <Link href={resume.url} className="text-indigo-700 underline">Open</Link>
+                                            ) : (
+                                                <a href={resume.url} target="_blank" rel="noreferrer" className="text-indigo-700 underline">Open</a>
+                                            ))}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </section>
+    );
+}
