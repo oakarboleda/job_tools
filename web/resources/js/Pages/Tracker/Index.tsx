@@ -9,7 +9,8 @@ import {
     selectClass,
 } from '../../Components/styles';
 import AppLayout from '../../Layouts/AppLayout';
-import type { Application } from '../../types';
+import type { Application, TrackerColumn } from '../../types';
+import SpreadsheetTable from './SpreadsheetTable';
 
 type ViewMode = 'list' | 'table' | 'kanban';
 
@@ -17,6 +18,7 @@ type Props = {
     statusFilter: string;
     counts: Record<string, number>;
     statuses: Record<string, string>;
+    columns: TrackerColumn[];
     applications: Application[];
 };
 
@@ -44,7 +46,7 @@ function statusBadgeClass(status: string): string {
     return STATUS_BADGE[status] ?? 'bg-slate-100 text-slate-700';
 }
 
-export default function Index({ statusFilter, counts, statuses, applications }: Props) {
+export default function Index({ statusFilter, counts, statuses, columns = [], applications }: Props) {
     const [view, setView] = useState<ViewMode>('list');
     const [editingId, setEditingId] = useState<number | null>(null);
     const [draft, setDraft] = useState('');
@@ -219,9 +221,10 @@ export default function Index({ statusFilter, counts, statuses, applications }: 
                 })}
             </div>
 
-            {applications.length === 0 && (
+            {applications.length === 0 && view !== 'table' && (
                 <div className={`${cardClass} p-10 text-center text-sm text-slate-500`}>
                     Nothing here yet. Save or apply to jobs from the Job Feed and they will show up in this tracker.
+                    Or switch to Table view to add a row manually.
                 </div>
             )}
 
@@ -240,18 +243,13 @@ export default function Index({ statusFilter, counts, statuses, applications }: 
                 />
             )}
 
-            {applications.length > 0 && view === 'table' && (
-                <TableView
+            {view === 'table' && (
+                <SpreadsheetTable
                     applications={applications}
+                    columns={columns}
                     statuses={statuses}
-                    editingId={editingId}
-                    draft={draft}
-                    setDraft={setDraft}
-                    startEditing={startEditing}
-                    saveNotes={saveNotes}
                     changeStatus={changeStatus}
                     removeApplication={removeApplication}
-                    cancelEditing={() => setEditingId(null)}
                 />
             )}
 
@@ -459,115 +457,6 @@ function ListView({
                     </div>
                 </article>
             ))}
-        </div>
-    );
-}
-
-function TableView({
-    applications,
-    statuses,
-    editingId,
-    draft,
-    setDraft,
-    startEditing,
-    saveNotes,
-    changeStatus,
-    removeApplication,
-    cancelEditing,
-}: SharedActions) {
-    return (
-        <div className={`${cardClass} overflow-hidden`}>
-            <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                    <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        <tr>
-                            <th className="px-4 py-3">Role</th>
-                            <th className="px-4 py-3">Company</th>
-                            <th className="px-4 py-3">Status</th>
-                            <th className="px-4 py-3">Applied</th>
-                            <th className="px-4 py-3">Notes</th>
-                            <th className="px-4 py-3 text-right">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
-                        {applications.map((application) => {
-                            const isEditing = editingId === application.id;
-
-                            return (
-                                <tr key={application.id} className="align-top hover:bg-slate-50/70">
-                                    <td className="px-4 py-3">
-                                        <a
-                                            href={application.job.url}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="font-medium text-slate-900 hover:text-indigo-600"
-                                        >
-                                            {application.job.title}
-                                        </a>
-                                        <p className="mt-0.5 text-xs text-slate-500">
-                                            {application.job.location || 'Location n/a'} · {application.job.source}
-                                        </p>
-                                    </td>
-                                    <td className="px-4 py-3 text-slate-700">{application.job.company}</td>
-                                    <td className="px-4 py-3">
-                                        <StatusSelect
-                                            application={application}
-                                            statuses={statuses}
-                                            changeStatus={changeStatus}
-                                        />
-                                    </td>
-                                    <td className="whitespace-nowrap px-4 py-3 text-slate-600">
-                                        {application.applied_at ? formatDateTime(application.applied_at) : '—'}
-                                    </td>
-                                    <td className="min-w-[16rem] px-4 py-3">
-                                        {isEditing ? (
-                                            <NotesEditor
-                                                application={application}
-                                                editingId={editingId}
-                                                draft={draft}
-                                                setDraft={setDraft}
-                                                startEditing={startEditing}
-                                                saveNotes={saveNotes}
-                                                cancelEditing={cancelEditing}
-                                                compact
-                                            />
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                onClick={() => startEditing(application)}
-                                                className="max-w-xs text-left text-slate-700 hover:text-indigo-600"
-                                            >
-                                                <span className="line-clamp-2">
-                                                    {application.notes || (
-                                                        <span className="text-slate-400">Add notes…</span>
-                                                    )}
-                                                </span>
-                                            </button>
-                                        )}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        <div className="flex flex-wrap justify-end gap-2">
-                                            <Link
-                                                href={`/applications/${application.id}/resume`}
-                                                className={secondaryButtonClass}
-                                            >
-                                                Résumé
-                                            </Link>
-                                            <button
-                                                type="button"
-                                                onClick={() => removeApplication(application.id)}
-                                                className={dangerButtonClass}
-                                            >
-                                                Remove
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
-            </div>
         </div>
     );
 }

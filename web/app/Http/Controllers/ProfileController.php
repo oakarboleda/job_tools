@@ -2,9 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ProfileLibrarySchema;
+use App\Services\ProfileLibraryService;
+use App\Services\ProfileResumeImporter;
 use App\Services\ProfileService;
+use App\Services\ResumeImportException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -12,11 +18,17 @@ class ProfileController extends Controller
 {
     public function __construct(private ProfileService $profiles) {}
 
-    public function edit(Request $request): Response
+    public function edit(Request $request, ProfileLibraryService $libraries): Response
     {
-        $profile = $request->user()->applicantProfile;
+        $user = $request->user();
+        $profile = $user->applicantProfile;
+        $library = $libraries->load($user);
 
         return Inertia::render('Profile/Edit', [
+            'library' => $library,
+            'libraryVersion' => $libraries->version($library),
+            'imports' => $user->profileResumeImports()->latest('id')->limit(10)
+                ->get(['id', 'original_filename', 'status', 'error', 'created_at']),
             'profile' => [
                 'firstName' => $profile?->first_name,
                 'lastName' => $profile?->last_name,
@@ -49,8 +61,48 @@ class ProfileController extends Controller
             'website' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $this->profiles->upsert($request->user(), $data);
+        $user = $request->user();
+        DB::transaction(function () use ($user, $data): void {
+            $user->newQuery()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $this->profiles->upsert($user, $data);
+        });
 
         return back()->with('success', 'Profile saved.');
+    }
+
+    public function uploadResume(Request $request, ProfileResumeImporter $importer): RedirectResponse
+    {
+        $request->validate([
+            'resume' => ['required', 'file', 'extensions:pdf,docx,txt', 'max:5120'],
+        ]);
+
+        $file = $request->file('resume');
+        $extensions = [
+            'pdf' => ['application/pdf'],
+            'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip'],
+            'txt' => ['text/plain'],
+        ];
+        if (! in_array($file->getMimeType(), $extensions[strtolower($file->getClientOriginalExtension())] ?? [], true)) {
+            throw ValidationException::withMessages(['resume' => 'The file contents must match the PDF, DOCX, or TXT extension.']);
+        }
+
+        try {
+            $importer->import($request->user(), $file);
+        } catch (ResumeImportException $exception) {
+            throw ValidationException::withMessages(['resume' => $exception->getMessage()]);
+        }
+
+        return to_route('profile.edit')->with('success', 'Resume imported.');
+    }
+
+    public function updateLibrary(Request $request, ProfileLibraryService $libraries): RedirectResponse
+    {
+        $data = $request->validate([
+            'library' => ['required', 'array'],
+            'version' => ['nullable', 'string', 'size:64'],
+        ]);
+        $libraries->replace($request->user(), ProfileLibrarySchema::validate($data['library']), $data['version'] ?? null);
+
+        return to_route('profile.edit')->with('success', 'Profile library saved.');
     }
 }

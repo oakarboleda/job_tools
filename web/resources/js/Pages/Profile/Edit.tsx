@@ -1,7 +1,11 @@
-import { useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { cardClass, inputClass, primaryButtonClass } from '../../Components/styles';
 import AppLayout from '../../Layouts/AppLayout';
+import type { ContentLibrary } from '../../resume/library-types';
+import LibraryEditor from './LibraryEditor';
+import ResumeImport, { type ImportRecord } from './ResumeImport';
 
 type ProfileForm = {
     firstName: string;
@@ -17,12 +21,21 @@ type ProfileForm = {
     website: string;
 };
 
-type Props = {
-    profile: ProfileForm;
+type LibraryPayload = {
+    [Section in keyof ContentLibrary]: { [Field in keyof ContentLibrary[Section][number]]: string }[];
 };
 
-export default function Edit({ profile }: Props) {
-    const form = useForm<ProfileForm>({
+type ProfileContact = { [Key in keyof ProfileForm]: string | null };
+
+type Props = {
+    profile: ProfileContact;
+    library: ContentLibrary;
+    libraryVersion: string;
+    imports: ImportRecord[];
+};
+
+function contactValues(profile: ProfileContact): ProfileForm {
+    return {
         firstName: profile.firstName ?? '',
         lastName: profile.lastName ?? '',
         email: profile.email ?? '',
@@ -34,11 +47,41 @@ export default function Edit({ profile }: Props) {
         linkedin: profile.linkedin ?? '',
         github: profile.github ?? '',
         website: profile.website ?? '',
-    });
+    };
+}
+
+export default function Edit({ profile, library, libraryVersion, imports }: Props) {
+    const form = useForm<ProfileForm>(contactValues(profile));
+    const [draft, setDraft] = useState<{ library: ContentLibrary; version: string } | null>(null);
+    const [uploading, setUploading] = useState(false);
+    const [savingLibrary, setSavingLibrary] = useState(false);
+    const [libraryError, setLibraryError] = useState('');
+    const [staleLibrary, setStaleLibrary] = useState(false);
+
+    const saveLibrary = () => {
+        if (!draft || uploading || savingLibrary || form.processing) return;
+
+        setSavingLibrary(true);
+        setLibraryError('');
+        setStaleLibrary(false);
+        const payload: LibraryPayload = draft.library;
+        router.put('/profile/library', { library: payload, version: draft.version }, {
+            preserveScroll: true,
+            errorBag: 'profileLibrary',
+            onSuccess: () => setDraft(null),
+            onError: (errors) => {
+                setStaleLibrary(Boolean(errors.library));
+                setLibraryError(String(errors.library ?? Object.values(errors)[0] ?? 'The library could not be saved.'));
+            },
+            onNetworkError: () => { setLibraryError('The connection was interrupted. Try saving again.'); return false; },
+            onHttpException: () => { setLibraryError('The server could not save the library.'); return false; },
+            onFinish: () => setSavingLibrary(false),
+        });
+    };
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.put('/profile', { preserveScroll: true });
+        if (!uploading && !savingLibrary) form.put('/profile', { preserveScroll: true, errorBag: 'profileContact' });
     };
 
     const fields: { key: keyof ProfileForm; label: string }[] = [
@@ -64,23 +107,44 @@ export default function Edit({ profile }: Props) {
                 </p>
             </header>
 
-            <form onSubmit={submit} className={`${cardClass} max-w-3xl space-y-4 p-5`}>
-                <div className="grid gap-4 sm:grid-cols-2">
-                    {fields.map((field) => (
-                        <label key={field.key} className="block text-sm">
-                            <span className="mb-1 block font-medium text-slate-700">{field.label}</span>
-                            <input
-                                className={inputClass}
-                                value={form.data[field.key]}
-                                onChange={(event) => form.setData(field.key, event.target.value)}
-                            />
-                        </label>
-                    ))}
-                </div>
-                <button type="submit" className={primaryButtonClass} disabled={form.processing}>
-                    Save profile
-                </button>
-            </form>
+            <div className="max-w-4xl space-y-5">
+                <form onSubmit={submit} className={`${cardClass} space-y-4 p-5`}>
+                    <h2 className="text-base font-semibold text-slate-900">Contact details</h2>
+                    <fieldset disabled={uploading || form.processing || savingLibrary} className="grid gap-4 sm:grid-cols-2">
+                        {fields.map((field) => (
+                            <label key={field.key} className="block text-sm">
+                                <span className="mb-1 block font-medium text-slate-700">{field.label}</span>
+                                <input
+                                    className={inputClass}
+                                    value={form.data[field.key]}
+                                    onChange={(event) => form.setData(field.key, event.target.value)}
+                                />
+                                {form.errors[field.key] && <span className="mt-1 block text-xs text-red-700">{form.errors[field.key]}</span>}
+                            </label>
+                        ))}
+                    </fieldset>
+                    <button type="submit" className={primaryButtonClass} disabled={form.processing || uploading || savingLibrary}>
+                        Save profile
+                    </button>
+                </form>
+                <ResumeImport imports={imports} disabled={Boolean(draft) || form.isDirty || form.processing || savingLibrary}
+                    busy={uploading} onBusy={setUploading} onImported={(value) => {
+                        const updated = contactValues(value as ProfileContact);
+                        form.setData(updated);
+                        form.setDefaults(updated);
+                    }} />
+                <LibraryEditor library={draft?.library ?? library} dirty={Boolean(draft)} saving={savingLibrary}
+                    disabled={uploading || savingLibrary || form.processing}
+                    change={(updated) => setDraft({ library: updated, version: draft?.version ?? libraryVersion })}
+                    save={saveLibrary} error={libraryError}
+                    reload={staleLibrary ? () => {
+                        router.reload({ only: ['library', 'libraryVersion'], onSuccess: () => {
+                            setDraft(null);
+                            setLibraryError('');
+                            setStaleLibrary(false);
+                        } });
+                    } : undefined} />
+            </div>
         </AppLayout>
     );
 }

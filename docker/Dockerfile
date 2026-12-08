@@ -10,10 +10,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsqlite3-dev \
     libzip-dev \
     libicu-dev \
+    libpng-dev \
     python3 \
     python3-venv \
     python3-pip \
-    && docker-php-ext-install pdo pdo_pgsql pdo_sqlite pcntl zip intl \
+    && docker-php-ext-install pdo pdo_pgsql pdo_sqlite pcntl zip intl gd \
     && pecl install redis && docker-php-ext-enable redis \
     && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
@@ -46,6 +47,8 @@ RUN cd /app/web \
     && mkdir -p storage/app/scraper-runs storage/framework/cache storage/framework/sessions storage/framework/views bootstrap/cache
 
 WORKDIR /app/web
+
+RUN printf 'upload_max_filesize=5M\npost_max_size=6M\n' > /usr/local/etc/php/conf.d/profile-uploads.ini
 
 EXPOSE 8000
 

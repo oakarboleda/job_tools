@@ -1,0 +1,6 @@
+Ada Lovelace
+ada@example.org
+Software engineer at Analytical Engines since 2022
+Built a PHP reporting tool.
+Skills: PHP
+Summary: Software engineer with reporting experience.

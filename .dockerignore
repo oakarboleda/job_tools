@@ -9,6 +9,7 @@ web/public/build
 web/.env
 web/database/database.sqlite
 web/storage/app/scraper-runs
+web/storage/app/profile-resumes
 web/storage/logs/*
 __pycache__
 *.pyc

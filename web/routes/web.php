@@ -29,8 +29,14 @@ Route::middleware('auth')->group(function () {
     Route::post('/jobs/{job}/status', [JobFeedController::class, 'setStatus'])->name('jobs.status');
 
     Route::get('/tracker', [ApplicationTrackerController::class, 'index'])->name('tracker.index');
+    Route::post('/tracker/rows', [ApplicationTrackerController::class, 'storeRow'])->name('tracker.rows.store');
+    Route::post('/tracker/columns', [ApplicationTrackerController::class, 'storeColumn'])->name('tracker.columns.store');
+    Route::patch('/tracker/columns/{column}', [ApplicationTrackerController::class, 'updateColumn'])->name('tracker.columns.update');
+    Route::delete('/tracker/columns/{column}', [ApplicationTrackerController::class, 'destroyColumn'])->name('tracker.columns.destroy');
+    Route::patch('/tracker/{application}/job', [ApplicationTrackerController::class, 'updateJob'])->name('tracker.job');
     Route::patch('/tracker/{application}/status', [ApplicationTrackerController::class, 'updateStatus'])->name('tracker.status');
     Route::patch('/tracker/{application}/notes', [ApplicationTrackerController::class, 'updateNotes'])->name('tracker.notes');
+    Route::patch('/tracker/{application}/cells/{column}', [ApplicationTrackerController::class, 'updateCell'])->name('tracker.cells.update');
     Route::delete('/tracker/{application}', [ApplicationTrackerController::class, 'destroy'])->name('tracker.destroy');
 
     Route::get('/boards', [BoardDirectoryController::class, 'index'])->name('boards.index');
@@ -48,6 +54,8 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profile/resumes', [ProfileController::class, 'uploadResume'])->name('profile.resumes.store');
+    Route::put('/profile/library', [ProfileController::class, 'updateLibrary'])->name('profile.library.update');
 
     Route::get('/resume-settings', [ResumeSettingsController::class, 'edit'])->name('resume-settings.edit');
     Route::put('/resume-settings', [ResumeSettingsController::class, 'update'])->name('resume-settings.update');

@@ -40,6 +40,51 @@ class User extends Authenticatable
         return $this->hasOne(UserResumeSetting::class);
     }
 
+    public function profileJobTitles(): HasMany
+    {
+        return $this->hasMany(ProfileJobTitle::class);
+    }
+
+    public function profileKeywords(): HasMany
+    {
+        return $this->hasMany(ProfileKeyword::class);
+    }
+
+    public function profileSkills(): HasMany
+    {
+        return $this->hasMany(ProfileSkill::class);
+    }
+
+    public function profileEmployments(): HasMany
+    {
+        return $this->hasMany(ProfileEmployment::class);
+    }
+
+    public function profileBullets(): HasMany
+    {
+        return $this->hasMany(ProfileBullet::class);
+    }
+
+    public function profileBulletKeywords(): HasMany
+    {
+        return $this->hasMany(ProfileBulletKeyword::class);
+    }
+
+    public function profileSummaries(): HasMany
+    {
+        return $this->hasMany(ProfileSummary::class);
+    }
+
+    public function profileResumeImports(): HasMany
+    {
+        return $this->hasMany(ProfileResumeImport::class);
+    }
+
+    public function trackerColumns(): HasMany
+    {
+        return $this->hasMany(TrackerColumn::class)->orderBy('position')->orderBy('id');
+    }
+
     /**
      * Get the attributes that should be cast.
      *

@@ -64,6 +64,12 @@ export type JobStats = {
 
 export type ApplicationStatus = 'saved' | 'applied' | 'interviewing' | 'offer' | 'rejected' | 'dismissed';
 
+export type TrackerColumn = {
+    id: number;
+    name: string;
+    position: number;
+};
+
 export type Application = {
     id: number;
     status: ApplicationStatus | string;
@@ -72,6 +78,7 @@ export type Application = {
     resume_version?: string | null;
     resume_url?: string | null;
     applied_at: string | null;
+    cells?: Record<string, string | null>;
     job: {
         id: number;
         title: string;
