@@ -11,9 +11,9 @@ type LoginForm = {
 
 export default function Login() {
     const form = useForm<LoginForm>({
-        email: 'demo@example.com',
-        password: '',
-        remember: false,
+        email: 'admin@example.com',
+        password: 'roswell',
+        remember: true,
     });
 
     const submit = (event: FormEvent) => {

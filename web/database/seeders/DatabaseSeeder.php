@@ -11,6 +11,14 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        User::query()->updateOrCreate(
+            ['email' => 'admin@example.com'],
+            [
+                'name' => 'Admin',
+                'password' => Hash::make('roswell'),
+            ]
+        );
+
         User::query()->firstOrCreate(
             ['email' => 'demo@example.com'],
             [
