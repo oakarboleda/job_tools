@@ -241,7 +241,7 @@ class JobIdentityResolver
         $incomingDescription = $this->cleanDescription((string) ($input['description'] ?? ''));
         if ($incomingDescription !== null) {
             $existing = (string) ($posting->description ?? '');
-            if ($existing === '' || mb_strlen($incomingDescription) > mb_strlen($existing) + 100) {
+            if ($existing === '' || mb_strlen($incomingDescription) > mb_strlen($existing)) {
                 $updates['description'] = $incomingDescription;
             }
         }

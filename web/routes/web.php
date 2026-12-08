@@ -4,8 +4,14 @@ use App\Http\Controllers\ApplicationTrackerController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\BoardDirectoryController;
+use App\Http\Controllers\CoverLetterController;
+use App\Http\Controllers\ExtensionConnectController;
 use App\Http\Controllers\FilterSettingsController;
+use App\Http\Controllers\GoogleOAuthController;
 use App\Http\Controllers\JobFeedController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ResumePrepController;
+use App\Http\Controllers\ResumeSettingsController;
 use App\Http\Controllers\ScrapeMonitorController;
 use Illuminate\Support\Facades\Route;
 
@@ -39,6 +45,28 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/settings', [FilterSettingsController::class, 'edit'])->name('settings.index');
     Route::put('/settings', [FilterSettingsController::class, 'update'])->name('settings.update');
+
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+
+    Route::get('/resume-settings', [ResumeSettingsController::class, 'edit'])->name('resume-settings.edit');
+    Route::put('/resume-settings', [ResumeSettingsController::class, 'update'])->name('resume-settings.update');
+    Route::get('/google/redirect', [GoogleOAuthController::class, 'redirect'])->name('google.redirect');
+    Route::get('/google/callback', [GoogleOAuthController::class, 'callback'])->name('google.callback');
+    Route::post('/google/disconnect', [GoogleOAuthController::class, 'disconnect'])->name('google.disconnect');
+    Route::get('/google/drive/folders', [GoogleOAuthController::class, 'listFolders'])->name('google.drive.folders');
+    Route::get('/google/drive/files', [GoogleOAuthController::class, 'listFiles'])->name('google.drive.files');
+
+    Route::get('/applications/{application}/resume', [ResumePrepController::class, 'show'])->name('applications.resume');
+    Route::post('/applications/{application}/resume/library', [ResumePrepController::class, 'library'])->name('applications.resume.library');
+    Route::post('/applications/{application}/resume/save', [ResumePrepController::class, 'save'])->name('applications.resume.save');
+    Route::post('/applications/{application}/resume/retry-history', [ResumePrepController::class, 'retryHistory'])->name('applications.resume.retry-history');
+
+    Route::get('/applications/{application}/cover-letter', [CoverLetterController::class, 'show'])->name('applications.cover-letter');
+    Route::post('/applications/{application}/cover-letter', [CoverLetterController::class, 'store'])->name('applications.cover-letter.store');
+
+    Route::get('/extension/connect', [ExtensionConnectController::class, 'show'])->name('extension.connect');
+    Route::post('/extension/connect', [ExtensionConnectController::class, 'store'])->name('extension.connect.store');
 
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 });

@@ -28,7 +28,21 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
     protected function gate(): void
     {
         Gate::define('viewHorizon', function ($user = null) {
-            return $user !== null;
+            if ($user === null) {
+                return false;
+            }
+
+            // Local development only unless HORIZON_ALLOWED_EMAILS is set.
+            if (app()->environment('local')) {
+                return true;
+            }
+
+            $allowed = array_filter(array_map(
+                'trim',
+                explode(',', (string) env('HORIZON_ALLOWED_EMAILS', ''))
+            ));
+
+            return $allowed !== [] && in_array($user->email, $allowed, true);
         });
     }
 }

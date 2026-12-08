@@ -35,6 +35,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'flash' => [
                 'success' => $request->session()->get('success'),
+                'extension_token' => $request->session()->get('extension_token'),
             ],
         ];
     }

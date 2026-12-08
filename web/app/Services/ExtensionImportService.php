@@ -21,25 +21,21 @@ class ExtensionImportService
      */
     public function preview(User $user, array $payload): array
     {
+        DB::beginTransaction();
+
         try {
-            return DB::transaction(function () use ($user, $payload) {
-                $result = $this->runImport($user, $payload, persistBatch: false);
-                DB::rollBack();
+            $result = $this->runImport($user, $payload, persistBatch: false);
+            DB::rollBack();
 
-                return [
-                    'batch_id' => null,
-                    'items' => $result['items'],
-                    'summary' => $result['summary'],
-                    'will_import_profile' => isset($payload['applicant']) && is_array($payload['applicant']),
-                    'will_import_resume_settings' => isset($payload['resumeLibrary']) && is_array($payload['resumeLibrary']),
-                ];
-            });
+            return [
+                'batch_id' => null,
+                'items' => $result['items'],
+                'summary' => $result['summary'],
+                'will_import_profile' => isset($payload['applicant']) && is_array($payload['applicant']),
+                'will_import_resume_settings' => isset($payload['resumeLibrary']) && is_array($payload['resumeLibrary']),
+            ];
         } catch (Throwable $e) {
-            // Some drivers finalize the rollback via exception; rethrow unexpected errors.
-            if ($e->getMessage() !== '' && ! str_contains($e->getMessage(), 'Rollback')) {
-                throw $e;
-            }
-
+            DB::rollBack();
             throw $e;
         }
     }

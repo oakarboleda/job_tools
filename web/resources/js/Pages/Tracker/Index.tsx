@@ -119,6 +119,9 @@ export default function Index({ statusFilter, counts, statuses, applications }: 
                                 </div>
 
                                 <div className="flex items-center gap-2">
+                                    <Link href={`/applications/${application.id}/resume`} className={secondaryButtonClass}>
+                                        Prepare résumé
+                                    </Link>
                                     <select
                                         aria-label="Application status"
                                         className={`${selectClass} w-auto`}

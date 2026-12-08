@@ -43,7 +43,10 @@ class ApplicationTrackerController extends Controller
         $applications = $query->get()->map(fn (JobApplication $app) => [
             'id' => $app->id,
             'status' => $app->status,
+            'interest' => $app->interest,
             'notes' => $app->notes,
+            'resume_version' => $app->resume_version,
+            'resume_url' => $app->resume_url,
             'applied_at' => $app->applied_at?->toIso8601String(),
             'job' => [
                 'id' => $app->jobPosting->id,

@@ -57,6 +57,10 @@ php artisan schedule:work
 
 Open `http://127.0.0.1:8000` and sign in.
 
+### Chrome extension companion
+
+The sibling repo `job-application-tracker` is the CareerSift Chrome companion. It signs in via `/extension/connect`, calls `/api/v1/*` with a Sanctum token, and only handles tab capture/autofill. Profile, résumé settings, Drive OAuth, and résumé save live in this Laravel app. Set `GOOGLE_CLIENT_*` and optional `EXTENSION_ORIGIN` in `web/.env`. Do not run production migrations from the companion integration work.
+
 ## Standalone Python CLI Usage
 
 All Python scripts remain usable directly from the terminal:

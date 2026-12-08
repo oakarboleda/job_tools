@@ -5,6 +5,8 @@ import type { SharedProps } from '../types';
 const NAV_ITEMS = [
     { href: '/jobs', label: 'Job Feed' },
     { href: '/tracker', label: 'Tracker' },
+    { href: '/profile', label: 'Profile' },
+    { href: '/resume-settings', label: 'Résumé' },
     { href: '/boards', label: 'ATS Boards' },
     { href: '/runs', label: 'Scrape Monitor' },
     { href: '/settings', label: 'Filters' },

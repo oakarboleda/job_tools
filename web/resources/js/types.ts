@@ -7,7 +7,7 @@ export type AuthUser = {
 export type SharedProps = {
     name: string;
     auth: { user: AuthUser | null };
-    flash: { success: string | null };
+    flash: { success: string | null; extension_token?: string | null };
 };
 
 export type Option = {
@@ -67,7 +67,10 @@ export type ApplicationStatus = 'saved' | 'applied' | 'interviewing' | 'offer' |
 export type Application = {
     id: number;
     status: ApplicationStatus | string;
+    interest?: string | null;
     notes: string | null;
+    resume_version?: string | null;
+    resume_url?: string | null;
     applied_at: string | null;
     job: {
         id: number;
