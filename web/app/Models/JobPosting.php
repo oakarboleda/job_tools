@@ -13,10 +13,13 @@ class JobPosting extends Model
         'source',
         'ats',
         'external_id',
+        'requisition_id',
         'title',
         'company',
+        'company_normalized',
         'url',
         'url_hash',
+        'source_urls',
         'apply_domain',
         'location',
         'work_arrangement',
@@ -39,6 +42,7 @@ class JobPosting extends Model
             'first_seen_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'is_active' => 'boolean',
+            'source_urls' => 'array',
         ];
     }
 
@@ -57,3 +61,4 @@ class JobPosting extends Model
         return hash('sha256', trim($url));
     }
 }
+

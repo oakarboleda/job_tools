@@ -9,6 +9,8 @@ use Throwable;
 
 class JobIngestionService
 {
+    public function __construct(private JobIdentityResolver $identity) {}
+
     /**
      * Ingest a check_ats_matches.py JSON payload ({ boards: [{ ats, slug, jobs: [...] }] }).
      *
@@ -136,15 +138,16 @@ class JobIngestionService
     }
 
     /**
-     * Deduplicate and upsert normalized job rows using url_hash.
+     * Deduplicate and upsert normalized job rows using shared identity rules.
      *
      * @param  array<int, array<string, mixed>>  $items
      * @return array{jobs_found: int, jobs_created: int}
      */
     public function ingestNormalizedJobs(array $items): array
     {
-        $now = now();
-        $rowsByHash = [];
+        $seenHashes = [];
+        $jobsFound = 0;
+        $jobsCreated = 0;
 
         foreach ($items as $item) {
             $url = trim((string) ($item['url'] ?? ''));
@@ -153,89 +156,60 @@ class JobIngestionService
                 continue;
             }
 
-            $hash = JobPosting::hashUrl($url);
-            if (isset($rowsByHash[$hash])) {
+            $canonical = $this->identity->canonicalizeUrl($url);
+            $hash = JobPosting::hashUrl($canonical);
+            if (isset($seenHashes[$hash])) {
                 continue;
             }
+            $seenHashes[$hash] = true;
+            $jobsFound++;
 
-            $host = parse_url($url, PHP_URL_HOST);
-            $description = $this->cleanDescription((string) ($item['description'] ?? ''));
+            $company = trim((string) ($item['company'] ?? 'Unknown')) ?: 'Unknown';
+            $externalId = $this->nullableTruncate((string) ($item['external_id'] ?? ''), 255);
 
-            $rowsByHash[$hash] = [
-                'ats_board_id' => $item['ats_board_id'] ?? null,
-                'source' => mb_substr(trim((string) ($item['source'] ?? 'Unknown')), 0, 120),
-                'ats' => isset($item['ats']) && $item['ats'] !== '' ? mb_substr(strtolower((string) $item['ats']), 0, 64) : null,
-                'external_id' => $this->nullableTruncate((string) ($item['external_id'] ?? ''), 255),
-                'title' => mb_substr($title, 0, 500),
-                'company' => mb_substr(trim((string) ($item['company'] ?? 'Unknown')), 0, 255) ?: 'Unknown',
+            $resolved = $this->identity->resolve([
                 'url' => $url,
-                'url_hash' => $hash,
-                'apply_domain' => is_string($host) ? mb_substr($host, 0, 255) : null,
-                'location' => $this->nullableTruncate((string) ($item['location'] ?? ''), 500),
-                'work_arrangement' => $this->nullableTruncate((string) ($item['work_arrangement'] ?? ''), 64),
-                'seniority' => $this->nullableTruncate((string) ($item['seniority'] ?? ''), 120),
-                'employment_type' => $this->nullableTruncate((string) ($item['employment_type'] ?? ''), 120),
-                'posted_at' => $this->parseDate($item['posted_at'] ?? null),
-                'compensation' => $this->nullableTruncate((string) ($item['compensation'] ?? ''), 255),
-                'ghost_score' => $this->nullableTruncate((string) ($item['ghost_score'] ?? ''), 64),
-                'tags' => $this->nullableTruncate((string) ($item['tags'] ?? ''), 2000),
-                'description' => $description !== '' ? $description : null,
-                'first_seen_at' => $now,
-                'last_seen_at' => $now,
-                'is_active' => true,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ];
-        }
+                'title' => $title,
+                'company' => $company,
+                'ats' => $item['ats'] ?? null,
+                'ats_board_id' => $item['ats_board_id'] ?? null,
+                'external_id' => $externalId,
+                'requisition_id' => $externalId,
+                'location' => $item['location'] ?? null,
+                'work_arrangement' => $item['work_arrangement'] ?? null,
+                'seniority' => $item['seniority'] ?? null,
+                'employment_type' => $item['employment_type'] ?? null,
+                'compensation' => $item['compensation'] ?? null,
+                'ghost_score' => $item['ghost_score'] ?? null,
+                'tags' => $item['tags'] ?? null,
+                'description' => $item['description'] ?? null,
+                'source' => $item['source'] ?? 'Unknown',
+            ]);
 
-        if ($rowsByHash === []) {
-            return ['jobs_found' => 0, 'jobs_created' => 0];
-        }
-
-        $hashes = array_keys($rowsByHash);
-        $existingHashes = [];
-        foreach (array_chunk($hashes, 500) as $chunk) {
-            $found = JobPosting::query()
-                ->whereIn('url_hash', $chunk)
-                ->pluck('url_hash')
-                ->all();
-            foreach ($found as $h) {
-                $existingHashes[$h] = true;
+            if ($resolved['created']) {
+                $jobsCreated++;
             }
-        }
 
-        $createdCount = count($rowsByHash) - count($existingHashes);
+            if ($resolved['posting'] && isset($item['posted_at'])) {
+                $postedAt = $this->parseDate($item['posted_at']);
+                if ($postedAt && ! $resolved['posting']->posted_at) {
+                    $resolved['posting']->posted_at = $postedAt;
+                    $resolved['posting']->save();
+                }
+            }
 
-        foreach (array_chunk(array_values($rowsByHash), 300) as $chunk) {
-            JobPosting::query()->upsert(
-                $chunk,
-                ['url_hash'],
-                [
-                    'ats_board_id',
-                    'source',
-                    'ats',
-                    'external_id',
-                    'title',
-                    'company',
-                    'location',
-                    'work_arrangement',
-                    'seniority',
-                    'employment_type',
-                    'posted_at',
-                    'compensation',
-                    'ghost_score',
-                    'tags',
-                    'description',
-                    'last_seen_at',
-                    'is_active',
-                    'updated_at',
-                ]
-            );
+            if ($resolved['posting'] && isset($item['ghost_score'])) {
+                $ghost = $this->nullableTruncate((string) $item['ghost_score'], 64);
+                if ($ghost && ! $resolved['posting']->ghost_score) {
+                    $resolved['posting']->ghost_score = $ghost;
+                    $resolved['posting']->save();
+                }
+            }
         }
 
         return [
-            'jobs_found' => count($rowsByHash),
-            'jobs_created' => max(0, $createdCount),
+            'jobs_found' => $jobsFound,
+            'jobs_created' => $jobsCreated,
         ];
     }
 

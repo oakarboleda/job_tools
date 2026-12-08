@@ -20,7 +20,16 @@ class JobApplication extends Model
         'user_id',
         'job_posting_id',
         'status',
+        'interest',
+        'industry',
         'notes',
+        'required_qualifications',
+        'preferred_qualifications',
+        'job_description_snapshot',
+        'resume_version',
+        'resume_url',
+        'cover_letter_url',
+        'local_id',
         'applied_at',
     ];
 
@@ -39,5 +48,10 @@ class JobApplication extends Model
     public function jobPosting(): BelongsTo
     {
         return $this->belongsTo(JobPosting::class);
+    }
+
+    public function resumeDocuments(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ResumeDocument::class);
     }
 }
