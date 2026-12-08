@@ -1,4 +1,3 @@
-import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { cardClass, primaryButtonClass } from '../../Components/styles';
 import AppLayout from '../../Layouts/AppLayout';
@@ -9,14 +8,17 @@ type Props = {
     user: { id: number; name: string; email: string };
 };
 
-export default function Connect({ redirectUri, appUrl, user }: Props) {
-    const form = useForm({
-        redirect_uri: redirectUri,
-    });
+function csrfToken(): string {
+    return (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content ?? '';
+}
 
-    const submit = (event: FormEvent) => {
-        event.preventDefault();
-        form.post('/extension/connect');
+export default function Connect({ redirectUri, appUrl, user }: Props) {
+    // Full-page POST so the browser navigates to chrome.identity's chromiumapp.org
+    // callback. Inertia form posts cannot complete that external redirect.
+    const submit = (event: FormEvent<HTMLFormElement>) => {
+        if (!redirectUri) {
+            event.preventDefault();
+        }
     };
 
     return (
@@ -30,8 +32,17 @@ export default function Connect({ redirectUri, appUrl, user }: Props) {
                 </p>
             </header>
 
-            <form onSubmit={submit} className={`${cardClass} max-w-xl space-y-4 p-5`}>
-                <p className="text-sm text-slate-600">Signed in as {user.name} ({user.email})</p>
+            <form
+                method="POST"
+                action="/extension/connect"
+                onSubmit={submit}
+                className={`${cardClass} max-w-xl space-y-4 p-5`}
+            >
+                <input type="hidden" name="_token" value={csrfToken()} />
+                <input type="hidden" name="redirect_uri" value={redirectUri} />
+                <p className="text-sm text-slate-600">
+                    Signed in as {user.name} ({user.email})
+                </p>
                 <p className="text-sm text-slate-600">API base: {appUrl}/api/v1</p>
                 {redirectUri ? (
                     <p className="break-all text-xs text-slate-500">Will return to: {redirectUri}</p>
@@ -40,12 +51,7 @@ export default function Connect({ redirectUri, appUrl, user }: Props) {
                         Open this page from the extension Sign in button so the chrome.identity redirect URI is included.
                     </p>
                 )}
-                {form.errors.redirect_uri && <p className="text-sm text-red-600">{form.errors.redirect_uri}</p>}
-                <button
-                    type="submit"
-                    className={primaryButtonClass}
-                    disabled={form.processing || !redirectUri}
-                >
+                <button type="submit" className={primaryButtonClass} disabled={!redirectUri}>
                     Authorize as {user.email}
                 </button>
             </form>

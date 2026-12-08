@@ -49,6 +49,19 @@ class ExtensionAuthTest extends TestCase
         $this->assertStringContainsString('access_token=', $location);
         $this->assertStringContainsString('user_id='.$user->id, $location);
 
+        $inertia = $this->actingAs($user)->post('/extension/connect', [
+            'redirect_uri' => $redirect,
+        ], [
+            'X-Inertia' => 'true',
+            'X-Requested-With' => 'XMLHttpRequest',
+        ]);
+
+        $inertia->assertStatus(409);
+        $inertiaLocation = $inertia->headers->get('X-Inertia-Location');
+        $this->assertNotNull($inertiaLocation);
+        $this->assertStringStartsWith($redirect.'#', $inertiaLocation);
+        $this->assertStringContainsString('access_token=', $inertiaLocation);
+
         $this->assertDatabaseHas('personal_access_tokens', [
             'tokenable_id' => $user->id,
             'name' => 'chrome-extension',

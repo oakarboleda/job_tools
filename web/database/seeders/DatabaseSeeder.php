@@ -19,11 +19,11 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        User::query()->firstOrCreate(
+        User::query()->updateOrCreate(
             ['email' => 'demo@example.com'],
             [
                 'name' => 'Job Seeker',
-                'password' => Hash::make('password'),
+                'password' => Hash::make('roswell'),
             ]
         );
 

@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class ExtensionConnectController extends Controller
 {
@@ -25,7 +25,7 @@ class ExtensionConnectController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): SymfonyResponse
     {
         $data = $request->validate([
             'redirect_uri' => ['required', 'string', 'max:2000'],
@@ -46,12 +46,18 @@ class ExtensionConnectController extends Controller
         $token = $user->createToken('chrome-extension', ['extension'])->plainTextToken;
 
         $separator = str_contains($redirectUri, '#') ? '&' : '#';
-
-        return redirect()->away($redirectUri.$separator.http_build_query([
+        $callback = $redirectUri.$separator.http_build_query([
             'access_token' => $token,
             'token_type' => 'Bearer',
             'user_id' => (string) $user->id,
-        ]));
+        ]);
+
+        // Inertia XHR cannot follow an external chrome.identity redirect; force a full visit.
+        if ($request->header('X-Inertia')) {
+            return Inertia::location($callback);
+        }
+
+        return redirect()->away($callback);
     }
 
     public function isAllowedRedirectUri(string $uri): bool
