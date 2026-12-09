@@ -7,6 +7,7 @@ use App\Models\ResumeDocument;
 use App\Services\ApplicationService;
 use App\Services\GoogleDocsService;
 use App\Services\ProfileLibraryService;
+use App\Services\ResumeAnalytics;
 use App\Services\ResumeTemplate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,15 @@ class ResumePrepController extends Controller
     {
         return Inertia::render('Resumes/Index', [
             'documents' => ResumeDocument::historyFor($request->user()),
+        ]);
+    }
+
+    public function metrics(Request $request, ResumeAnalytics $analytics): Response
+    {
+        $user = $request->user();
+
+        return Inertia::render('Resumes/Metrics', [
+            'analytics' => $analytics->summarize($user, ResumeDocument::historyFor($user)),
         ]);
     }
 

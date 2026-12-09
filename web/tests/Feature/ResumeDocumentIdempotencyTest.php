@@ -63,6 +63,7 @@ class ResumeDocumentIdempotencyTest extends TestCase
 
     public function test_profile_resume_preserves_selected_bullets_scores_and_ownership(): void
     {
+        $this->freezeTime();
         config(['inertia.ssr.enabled' => false]);
         $owner = User::factory()->create();
         $other = User::factory()->create();
@@ -80,7 +81,14 @@ class ResumeDocumentIdempotencyTest extends TestCase
         $application = $owner->jobApplications()->sole();
         $this->assertSame($posting->id, $application->job_posting_id);
         $this->assertSame('saved', $application->status);
-        $application->update(['status' => 'interviewing']);
+        $this->patch("/tracker/{$application->id}/status", ['status' => 'applied'])->assertRedirect();
+        $this->get('/resumes/metrics')->assertInertia(fn (Assert $page) => $page
+            ->where('analytics.pipeline.0.count', 0)
+            ->where('analytics.pipeline.1.status', 'applied')
+            ->where('analytics.pipeline.1.count', 1)
+            ->where('analytics.daily.13.applied', 1)
+            ->etc());
+        $this->patch("/tracker/{$application->id}/status", ['status' => 'interviewing'])->assertRedirect();
         $this->post("/jobs/{$posting->id}/resume")->assertRedirect("/applications/{$application->id}/resume");
         $this->assertSame('interviewing', $application->fresh()->status);
 
@@ -131,12 +139,35 @@ class ResumeDocumentIdempotencyTest extends TestCase
         $this->postJson($url, ['generationId' => (string) Str::uuid(), 'bullets' => []])
             ->assertOk()->assertJsonPath('document.bullets', []);
 
+        $importAttributes = ['original_filename' => 'private.txt', 'mime' => 'text/plain', 'storage_path' => 'private.txt'];
+        $owner->profileResumeImports()->create($importAttributes + ['status' => 'completed']);
+        $owner->profileResumeImports()->create($importAttributes + ['status' => 'failed']);
+        $olderImport = $owner->profileResumeImports()->create($importAttributes + ['status' => 'failed']);
+        $olderImport->created_at = now()->subDays(16);
+        $olderImport->save();
+        $other->profileResumeImports()->create($importAttributes + ['status' => 'completed']);
+
         $this->get('/resume-settings')->assertRedirect('/resumes');
         $this->get('/resumes')->assertInertia(fn (Assert $page) => $page
             ->component('Resumes/Index')->has('documents', 2)
             ->where('documents.0.positionId', $posting->id)
             ->where('documents.1.positionId', $posting->id)
             ->where('documents.0.prepareUrl', "/applications/{$application->id}/resume")
+            ->etc());
+        $this->get('/resumes/metrics')->assertInertia(fn (Assert $page) => $page
+            ->component('Resumes/Metrics')
+            ->where('analytics.pipeline.1.count', 0)
+            ->where('analytics.pipeline.2.status', 'interviewing')
+            ->where('analytics.pipeline.2.count', 1)
+            ->where('analytics.generated', 2)
+            ->where('analytics.positions', 1)
+            ->where('analytics.selectedBullets', 1)
+            ->where('analytics.averageBulletScore', 18.25)
+            ->has('analytics.daily', 14)
+            ->where('analytics.daily.13.applied', 1)
+            ->where('analytics.daily.13.completed', 1)
+            ->where('analytics.daily.13.failed', 1)
+            ->missing('analytics.daily.13.original_filename')
             ->etc());
         $this->get('/resumes/settings')->assertInertia(fn (Assert $page) => $page
             ->component('ResumeSettings/Edit')->etc());
@@ -145,6 +176,13 @@ class ResumeDocumentIdempotencyTest extends TestCase
         $this->actingAs($other)->get($documentUrl)->assertNotFound();
         $this->get('/profile')->assertInertia(fn (Assert $page) => $page->has('documents', 0)->etc());
         $this->get('/resumes')->assertInertia(fn (Assert $page) => $page->has('documents', 0)->etc());
+        $this->get('/resumes/metrics')->assertInertia(fn (Assert $page) => $page
+            ->where('analytics.generated', 0)
+            ->where('analytics.daily.13.applied', 0)
+            ->where('analytics.averageBulletScore', null)
+            ->where('analytics.daily.13.completed', 1)
+            ->where('analytics.daily.13.failed', 0)
+            ->etc());
         $payload['generationId'] = (string) Str::uuid();
         $this->postJson("/applications/{$otherApplication->id}/resume/profile", $payload)
             ->assertUnprocessable()->assertJsonValidationErrors('bullets');

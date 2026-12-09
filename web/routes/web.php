@@ -61,6 +61,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/profile/library', [ProfileController::class, 'updateLibrary'])->name('profile.library.update');
 
     Route::get('/resumes', [ResumePrepController::class, 'index'])->name('resumes.index');
+    Route::get('/resumes/metrics', [ResumePrepController::class, 'metrics'])->name('resumes.metrics');
     Route::redirect('/resume-settings', '/resumes');
     Route::get('/resumes/settings', [ResumeSettingsController::class, 'edit'])->name('resume-settings.edit');
     Route::put('/resumes/settings', [ResumeSettingsController::class, 'update'])->name('resume-settings.update');
