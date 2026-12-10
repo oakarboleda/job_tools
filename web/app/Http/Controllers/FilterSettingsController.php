@@ -39,10 +39,11 @@ class FilterSettingsController extends Controller
     {
         $data = $request->validated();
         $validSources = array_keys(config('scraper.sources', []));
-        $titleInclude = array_values($data['title_include_keywords']);
+        $searchKeywords = array_values($data['search_keywords'] ?? []);
+        $titleInclude = array_values($data['title_include_keywords'] ?? []);
         $titleExclude = array_values($data['title_exclude_keywords'] ?? []);
         $location = ScraperSetting::locationFieldsFromForm(
-            (string) $data['location_code'],
+            (string) ($data['location_code'] ?? ''),
             $data['work_arrangements'],
         );
 
@@ -50,13 +51,11 @@ class FilterSettingsController extends Controller
             ...$location,
             'max_post_age_days' => $data['max_post_age_days'],
             'max_workers' => $data['max_workers'],
-            'search_keywords' => array_values($data['search_keywords']),
+            'search_keywords' => $searchKeywords,
             'title_include_keywords' => $titleInclude,
             'title_exclude_keywords' => $titleExclude,
             'title_include_regex' => ScraperSetting::keywordsToRegex($titleInclude),
-            'title_exclude_regex' => $titleExclude === []
-                ? '(?!)'
-                : ScraperSetting::keywordsToRegex($titleExclude),
+            'title_exclude_regex' => ScraperSetting::keywordsToRegex($titleExclude) ?? '(?!)',
             'enabled_sources' => array_values(array_intersect($data['enabled_sources'] ?? [], $validSources)),
         ]);
 

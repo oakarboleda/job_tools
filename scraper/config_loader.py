@@ -91,22 +91,26 @@ def apply_ats_direct_overrides(config: dict[str, Any]) -> dict[str, Any]:
         ats_direct.MAX_WORKERS = max(1, int(config["max_workers"]))
         applied["max_workers"] = ats_direct.MAX_WORKERS
 
+    # Empty lists are intentional: no search keywords / no title include filter.
     keywords = normalize_search_keywords(config.get("search_keywords"))
     ats_direct.SEARCH_KEYWORDS = keywords
     applied["search_keywords"] = keywords
 
     title_include = normalize_search_keywords(config.get("title_include_keywords"))
-    if not title_include and keywords:
-        title_include = keywords
     title_inc = config.get("title_include_regex")
     if title_include:
         pattern = "|".join(re.escape(keyword) for keyword in title_include)
         ats_direct.TITLE_INCLUDE_RE = re.compile(pattern, re.IGNORECASE)
         applied["title_include_keywords"] = title_include
         applied["title_include_regex"] = pattern
-    elif isinstance(title_inc, str) and title_inc.strip():
+    elif isinstance(title_inc, str) and title_inc.strip() and title_inc.strip() != "(?!)":
         ats_direct.TITLE_INCLUDE_RE = re.compile(title_inc.strip(), re.IGNORECASE)
         applied["title_include_regex"] = title_inc.strip()
+    else:
+        # Empty include list means keep any title (still subject to exclude).
+        ats_direct.TITLE_INCLUDE_RE = None
+        applied["title_include_keywords"] = []
+        applied["title_include_regex"] = None
 
     title_exclude = normalize_search_keywords(config.get("title_exclude_keywords"))
     title_exc = config.get("title_exclude_regex")
@@ -115,7 +119,7 @@ def apply_ats_direct_overrides(config: dict[str, Any]) -> dict[str, Any]:
         ats_direct.TITLE_EXCLUDE_RE = re.compile(pattern, re.IGNORECASE)
         applied["title_exclude_keywords"] = title_exclude
         applied["title_exclude_regex"] = pattern
-    elif isinstance(title_exc, str) and title_exc.strip():
+    elif isinstance(title_exc, str) and title_exc.strip() and title_exc.strip() != "(?!)":
         ats_direct.TITLE_EXCLUDE_RE = re.compile(title_exc.strip(), re.IGNORECASE)
         applied["title_exclude_regex"] = title_exc.strip()
     else:

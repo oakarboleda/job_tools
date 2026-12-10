@@ -224,6 +224,9 @@ def _matches_role_filter(title: str) -> bool:
         return False
     if TITLE_EXCLUDE_RE.search(title):
         return False
+    # None means "no include filter" (allow any title not excluded).
+    if TITLE_INCLUDE_RE is None:
+        return True
     return bool(TITLE_INCLUDE_RE.search(title))
 
 

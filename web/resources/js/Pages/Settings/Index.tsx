@@ -188,21 +188,19 @@ export default function Index({ settings, defaults, groups, states, workArrangem
                     {keywordEditor(
                         'search_keywords',
                         'Search keywords',
-                        'Used for board/ATS search queries during scrapes.',
-                        { requireOne: true },
+                        'Optional. Used for board/ATS search queries. Leave empty to skip keyword search terms.',
                     )}
 
                     {keywordEditor(
                         'title_include_keywords',
                         'Title must include',
-                        'Keep a job if the title contains any of these terms.',
-                        { requireOne: true },
+                        'Optional. Keep a job if the title contains any of these terms (e.g. engineering manager). Leave empty to allow any title.',
                     )}
 
                     {keywordEditor(
                         'title_exclude_keywords',
                         'Title must not include',
-                        'Drop a job if the title contains any of these terms.',
+                        'Optional. Drop a job if the title contains any of these terms. Clear “manager” here if you want engineering manager roles.',
                     )}
 
                     <div>

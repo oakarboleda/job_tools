@@ -125,14 +125,16 @@ class ScraperSetting extends Model
     }
 
     /**
+     * Empty lists are preserved (no keyword filter). Non-array/null uses $fallback when provided.
+     *
      * @param  mixed  $raw
-     * @param  list<string>  $fallback
+     * @param  list<string>|null  $fallback
      * @return list<string>
      */
-    public static function normalizeKeywordList(mixed $raw, array $fallback = []): array
+    public static function normalizeKeywordList(mixed $raw, ?array $fallback = null): array
     {
         if (! is_array($raw)) {
-            return $fallback;
+            return $fallback ?? [];
         }
 
         $normalized = [];
@@ -147,9 +149,7 @@ class ScraperSetting extends Model
             $normalized[] = $trimmed;
         }
 
-        $normalized = array_values(array_unique($normalized));
-
-        return $normalized !== [] ? $normalized : $fallback;
+        return array_values(array_unique($normalized));
     }
 
     /**
@@ -157,7 +157,7 @@ class ScraperSetting extends Model
      */
     public function normalizedKeywords(): array
     {
-        return self::normalizeKeywordList($this->search_keywords, self::DEFAULT_SEARCH_KEYWORDS);
+        return self::normalizeKeywordList($this->search_keywords);
     }
 
     /**
@@ -165,7 +165,7 @@ class ScraperSetting extends Model
      */
     public function normalizedTitleIncludeKeywords(): array
     {
-        return self::normalizeKeywordList($this->title_include_keywords, self::DEFAULT_TITLE_INCLUDE_KEYWORDS);
+        return self::normalizeKeywordList($this->title_include_keywords);
     }
 
     /**
@@ -173,14 +173,18 @@ class ScraperSetting extends Model
      */
     public function normalizedTitleExcludeKeywords(): array
     {
-        return self::normalizeKeywordList($this->title_exclude_keywords, self::DEFAULT_TITLE_EXCLUDE_KEYWORDS);
+        return self::normalizeKeywordList($this->title_exclude_keywords);
     }
 
     /**
      * @param  list<string>  $keywords
      */
-    public static function keywordsToRegex(array $keywords): string
+    public static function keywordsToRegex(array $keywords): ?string
     {
+        if ($keywords === []) {
+            return null;
+        }
+
         $escaped = array_map(
             static fn (string $keyword) => preg_quote($keyword, '/'),
             $keywords
@@ -310,7 +314,7 @@ class ScraperSetting extends Model
             'title_include_keywords' => $titleInclude,
             'title_exclude_keywords' => $titleExclude,
             'title_include_regex' => self::keywordsToRegex($titleInclude),
-            'title_exclude_regex' => self::keywordsToRegex($titleExclude),
+            'title_exclude_regex' => self::keywordsToRegex($titleExclude) ?? '(?!)',
             'search_keywords' => $this->normalizedKeywords(),
             'enabled_sources' => $this->enabled_sources ?? [],
         ];

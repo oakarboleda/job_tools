@@ -68,13 +68,25 @@ class FilterSettingsTest extends TestCase
         $this->assertSame('CA', $settings->toPythonConfig()['location_code']);
     }
 
-    public function test_empty_title_include_is_rejected(): void
+    public function test_empty_keyword_lists_are_allowed(): void
     {
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->put('/settings', $this->validPayload(['title_include_keywords' => []]))
-            ->assertSessionHasErrors('title_include_keywords');
+            ->put('/settings', $this->validPayload([
+                'search_keywords' => [],
+                'title_include_keywords' => ['engineering manager'],
+                'title_exclude_keywords' => [],
+            ]))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $settings = ScraperSetting::forUser($user)->fresh();
+        $this->assertSame([], $settings->search_keywords);
+        $this->assertSame(['engineering manager'], $settings->title_include_keywords);
+        $this->assertSame([], $settings->title_exclude_keywords);
+        $this->assertSame('engineering manager', $settings->toPythonConfig()['title_include_regex']);
+        $this->assertSame('(?!)', $settings->toPythonConfig()['title_exclude_regex']);
     }
 
     public function test_out_of_range_numbers_are_rejected(): void
