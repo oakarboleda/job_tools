@@ -26,6 +26,20 @@ class User extends Authenticatable
         return (bool) $this->is_admin;
     }
 
+    /** True once this user has ever queued/run an ATS board check. */
+    public function hasInitiatedAtsScrape(): bool
+    {
+        return $this->scrapeRuns()
+            ->where('type', ScrapeRun::TYPE_CHECK_ATS)
+            ->exists();
+    }
+
+    /** Non-admins get one manual ATS scrape ever; after that they rely on the daily schedule. */
+    public function canStartFirstAtsScrape(): bool
+    {
+        return ! $this->is_admin && ! $this->hasInitiatedAtsScrape();
+    }
+
     public function jobApplications(): HasMany
     {
         return $this->hasMany(JobApplication::class);

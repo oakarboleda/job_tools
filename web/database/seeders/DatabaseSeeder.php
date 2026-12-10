@@ -38,6 +38,8 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
+        $this->call(EngineeringManagerExampleSeeder::class);
+
         foreach (User::query()->orderBy('id')->get() as $user) {
             ScraperSetting::forUser($user);
         }

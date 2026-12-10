@@ -3,7 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateScraperSettingsRequest;
+use App\Models\AtsBoard;
+use App\Models\ScrapeRun;
 use App\Models\ScraperSetting;
+use App\Models\User;
+use App\Services\ScrapeDispatcher;
 use App\Support\UsStates;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,12 +18,13 @@ class FilterSettingsController extends Controller
 {
     public function edit(Request $request): Response
     {
+        $user = $request->user();
         $groups = ['api' => [], 'public_browser' => [], 'auth_browser' => []];
         foreach (config('scraper.sources', []) as $key => $meta) {
             $groups[$meta['group'] ?? 'api'][] = ['key' => $key, 'name' => $meta['name']];
         }
 
-        $settings = ScraperSetting::forUser($request->user());
+        $settings = ScraperSetting::forUser($user);
         $config = $settings->toPythonConfig();
 
         return Inertia::render('Settings/Index', [
@@ -32,10 +37,60 @@ class FilterSettingsController extends Controller
             'groups' => $groups,
             'states' => UsStates::all(),
             'workArrangementOptions' => ScraperSetting::WORK_ARRANGEMENTS,
+            'canStartFirstAtsScrape' => $user->canStartFirstAtsScrape(),
+            'firstScrapeProgress' => $this->firstScrapeProgress($user),
         ]);
     }
 
     public function update(UpdateScraperSettingsRequest $request): RedirectResponse
+    {
+        $this->persistSettings($request);
+
+        return back()->with('success', 'Scraper filter saved. Upcoming scrape runs will use these rules.');
+    }
+
+    public function startFirstScrape(
+        UpdateScraperSettingsRequest $request,
+        ScrapeDispatcher $dispatcher,
+    ): RedirectResponse {
+        $user = $request->user();
+        abort_unless($user->canStartFirstAtsScrape(), 403);
+
+        $this->persistSettings($request);
+
+        $targets = AtsBoard::query()
+            ->where('is_active', true)
+            ->distinct()
+            ->orderBy('ats')
+            ->pluck('ats')
+            ->all();
+
+        if ($targets === []) {
+            $targets = array_keys(config('scraper.ats_providers', []));
+        }
+
+        $runs = [];
+        foreach ($targets as $ats) {
+            $runs[] = $dispatcher->dispatchAtsCheck(
+                $ats,
+                'first_scrape',
+                false,
+                null,
+                null,
+                $user,
+            );
+        }
+
+        $count = count($runs);
+
+        return redirect()
+            ->route('settings.index')
+            ->with('success', $count === 0
+                ? 'Filters saved, but no ATS providers were available to scrape yet.'
+                : "Filters saved. Your one-time ATS scrape queued {$count} provider ".($count === 1 ? 'run' : 'runs').'.');
+    }
+
+    private function persistSettings(UpdateScraperSettingsRequest $request): void
     {
         $data = $request->validated();
         $validSources = array_keys(config('scraper.sources', []));
@@ -58,7 +113,39 @@ class FilterSettingsController extends Controller
             'title_exclude_regex' => ScraperSetting::keywordsToRegex($titleExclude) ?? '(?!)',
             'enabled_sources' => array_values(array_intersect($data['enabled_sources'] ?? [], $validSources)),
         ]);
+    }
 
-        return back()->with('success', 'Scraper filter saved. Upcoming scrape runs will use these rules.');
+    /**
+     * @return array{total: int, completed: int, running: int, queued: int, failed: int, percent: int, done: bool, jobs_found: int}|null
+     */
+    private function firstScrapeProgress(User $user): ?array
+    {
+        $runs = ScrapeRun::query()
+            ->where('user_id', $user->id)
+            ->where('type', ScrapeRun::TYPE_CHECK_ATS)
+            ->where('triggered_by', 'first_scrape')
+            ->get(['status', 'jobs_found']);
+
+        if ($runs->isEmpty()) {
+            return null;
+        }
+
+        $total = $runs->count();
+        $completed = $runs->where('status', ScrapeRun::STATUS_COMPLETED)->count();
+        $failed = $runs->where('status', ScrapeRun::STATUS_FAILED)->count();
+        $running = $runs->where('status', ScrapeRun::STATUS_RUNNING)->count();
+        $queued = $runs->where('status', ScrapeRun::STATUS_QUEUED)->count();
+        $finished = $completed + $failed;
+
+        return [
+            'total' => $total,
+            'completed' => $completed,
+            'running' => $running,
+            'queued' => $queued,
+            'failed' => $failed,
+            'percent' => $total > 0 ? (int) round(($finished / $total) * 100) : 0,
+            'done' => $finished >= $total,
+            'jobs_found' => (int) $runs->sum('jobs_found'),
+        ];
     }
 }

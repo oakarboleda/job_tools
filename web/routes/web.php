@@ -54,6 +54,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/settings', [FilterSettingsController::class, 'edit'])->name('settings.index');
     Route::put('/settings', [FilterSettingsController::class, 'update'])->name('settings.update');
+    Route::post('/settings/first-scrape', [FilterSettingsController::class, 'startFirstScrape'])->name('settings.first-scrape');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');

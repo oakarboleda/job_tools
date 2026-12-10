@@ -11,9 +11,21 @@ export type SharedProps = {
         user: AuthUser | null;
         can?: {
             viewHorizon?: boolean;
+            startFirstAtsScrape?: boolean;
         };
     };
     flash: { success: string | null; extension_token?: string | null };
+};
+
+export type FirstScrapeProgress = {
+    total: number;
+    completed: number;
+    running: number;
+    queued: number;
+    failed: number;
+    percent: number;
+    done: boolean;
+    jobs_found: number;
 };
 
 export type Option = {

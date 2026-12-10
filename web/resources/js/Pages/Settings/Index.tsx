@@ -1,8 +1,8 @@
-import { Link, useForm } from '@inertiajs/react';
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Link, useForm, usePoll } from '@inertiajs/react';
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { cardClass, inputClass, primaryButtonClass, secondaryButtonClass, selectClass } from '../../Components/styles';
 import AppLayout from '../../Layouts/AppLayout';
-import type { SettingsForm, SourceGroupKey, SourceOption } from '../../types';
+import type { FirstScrapeProgress, SettingsForm, SourceGroupKey, SourceOption } from '../../types';
 
 type Props = {
     settings: SettingsForm;
@@ -14,6 +14,8 @@ type Props = {
     groups: Record<SourceGroupKey, SourceOption[]>;
     states: Record<string, string>;
     workArrangementOptions: string[];
+    canStartFirstAtsScrape?: boolean;
+    firstScrapeProgress?: FirstScrapeProgress | null;
 };
 
 const GROUP_META: { key: SourceGroupKey; label: string; hint: string }[] = [
@@ -28,7 +30,15 @@ const GROUP_META: { key: SourceGroupKey; label: string; hint: string }[] = [
 
 type KeywordField = 'search_keywords' | 'title_include_keywords' | 'title_exclude_keywords';
 
-export default function Index({ settings, defaults, groups, states, workArrangementOptions }: Props) {
+export default function Index({
+    settings,
+    defaults,
+    groups,
+    states,
+    workArrangementOptions,
+    canStartFirstAtsScrape = false,
+    firstScrapeProgress = null,
+}: Props) {
     const form = useForm<SettingsForm>({
         ...settings,
         location_code: settings.location_code ?? (settings.usa_only ? 'US' : ''),
@@ -45,9 +55,30 @@ export default function Index({ settings, defaults, groups, states, workArrangem
         title_exclude_keywords: '',
     });
 
+    const scrapeInFlight = Boolean(firstScrapeProgress && !firstScrapeProgress.done);
+    const { start: startProgressPoll, stop: stopProgressPoll } = usePoll(
+        3000,
+        { only: ['firstScrapeProgress', 'canStartFirstAtsScrape'] },
+        { autoStart: false },
+    );
+
+    useEffect(() => {
+        if (scrapeInFlight) {
+            startProgressPoll();
+            return () => stopProgressPoll();
+        }
+
+        stopProgressPoll();
+        return undefined;
+    }, [scrapeInFlight, startProgressPoll, stopProgressPoll]);
+
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.put('/settings', { preserveScroll: true });
+    };
+
+    const submitFirstScrape = () => {
+        form.post('/settings/first-scrape', { preserveScroll: true });
     };
 
     const addKeyword = (field: KeywordField, raw: string, { requireOne = false } = {}) => {
@@ -180,6 +211,52 @@ export default function Index({ settings, defaults, groups, states, workArrangem
                     .
                 </p>
             </header>
+
+            {canStartFirstAtsScrape && (
+                <div className={`${cardClass} mb-6 border-indigo-200 bg-indigo-50/60 p-4`}>
+                    <p className="text-sm font-medium text-indigo-950">One-time ATS scrape available</p>
+                    <p className="mt-1 text-sm text-indigo-900/80">
+                        Add your keywords and filters below, then hit Submit to scrape. Regular accounts get this once;
+                        afterward matching continues on the daily schedule.
+                    </p>
+                </div>
+            )}
+
+            {firstScrapeProgress && (
+                <div className={`${cardClass} mb-6 space-y-3 p-4`} aria-live="polite">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="text-sm font-medium text-slate-900">
+                            {firstScrapeProgress.done ? 'First ATS scrape finished' : 'First ATS scrape in progress'}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                            {firstScrapeProgress.completed + firstScrapeProgress.failed}/{firstScrapeProgress.total}{' '}
+                            providers · {firstScrapeProgress.jobs_found.toLocaleString()} jobs found
+                        </p>
+                    </div>
+                    <div
+                        className="h-2.5 overflow-hidden rounded-full bg-slate-100"
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={firstScrapeProgress.percent}
+                        aria-label="First ATS scrape progress"
+                    >
+                        <div
+                            className={`h-full rounded-full transition-[width] duration-500 ${
+                                firstScrapeProgress.done ? 'bg-emerald-600' : 'bg-indigo-600'
+                            }`}
+                            style={{ width: `${firstScrapeProgress.percent}%` }}
+                        />
+                    </div>
+                    <p className="text-xs text-slate-500">
+                        {firstScrapeProgress.done
+                            ? firstScrapeProgress.failed > 0
+                                ? `Done with ${firstScrapeProgress.failed} failed provider run${firstScrapeProgress.failed === 1 ? '' : 's'}. Check Job Feed for matches.`
+                                : 'Done. Check Job Feed for matches from this scrape.'
+                            : `${firstScrapeProgress.running} running · ${firstScrapeProgress.queued} queued`}
+                    </p>
+                </div>
+            )}
 
             <form onSubmit={submit} className="grid gap-6 xl:grid-cols-2">
                 <section className={`${cardClass} space-y-5 p-5`}>
@@ -340,9 +417,11 @@ export default function Index({ settings, defaults, groups, states, workArrangem
 
                 <div className="flex items-center justify-between gap-4 xl:col-span-2">
                     <p className="text-xs text-slate-500">
-                        Saving updates the next daily scrape. Matching jobs appear on Job Feed afterward.
+                        {canStartFirstAtsScrape
+                            ? 'Save keeps your rules for the daily schedule. Submit to scrape starts your one-time ATS kickoff now.'
+                            : 'Saving updates the next daily scrape. Matching jobs appear on Job Feed afterward.'}
                     </p>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
                         <button
                             type="button"
                             onClick={() => form.reset()}
@@ -350,9 +429,19 @@ export default function Index({ settings, defaults, groups, states, workArrangem
                         >
                             Discard changes
                         </button>
-                        <button type="submit" disabled={form.processing} className={primaryButtonClass}>
-                            {form.processing ? 'Saving…' : 'Save scraper filter'}
+                        <button type="submit" disabled={form.processing} className={secondaryButtonClass}>
+                            {form.processing && !canStartFirstAtsScrape ? 'Saving…' : 'Save scraper filter'}
                         </button>
+                        {canStartFirstAtsScrape && (
+                            <button
+                                type="button"
+                                disabled={form.processing || scrapeInFlight}
+                                className={primaryButtonClass}
+                                onClick={submitFirstScrape}
+                            >
+                                {form.processing ? 'Starting…' : 'Submit to scrape'}
+                            </button>
+                        )}
                     </div>
                 </div>
             </form>

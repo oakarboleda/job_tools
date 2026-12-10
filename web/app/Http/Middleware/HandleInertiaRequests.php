@@ -35,6 +35,7 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
                 'can' => [
                     'viewHorizon' => $user?->can('viewHorizon') ?? false,
+                    'startFirstAtsScrape' => $user?->canStartFirstAtsScrape() ?? false,
                 ],
             ],
             'flash' => [
