@@ -4,6 +4,7 @@ namespace App\Services;
 
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
+use PhpOffice\PhpWord\Settings;
 
 class ResumeDocxExporter
 {
@@ -14,6 +15,9 @@ class ResumeDocxExporter
      */
     public function build(array $snapshot): PhpWord
     {
+        // Without this, &, <, and > in résumé text corrupt document.xml.
+        Settings::setOutputEscapingEnabled(true);
+
         $phpWord = new PhpWord;
         $phpWord->setDefaultFontName('Calibri');
         $phpWord->setDefaultFontSize(11);
