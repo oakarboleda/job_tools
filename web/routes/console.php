@@ -34,6 +34,14 @@ Schedule::call(function (ScrapeDispatcher $dispatcher) {
     }
 })->everyFourHours()->name('scraper:periodic-checks');
 
+// Daily at 06:00 UTC on the 1st–7th: watch for a new Common Crawl monthly index.
+// When a new index is detected, WatchCommonCrawlIndexJob dispatches ATS discovery.
+Schedule::call(function (ScrapeDispatcher $dispatcher) {
+    $dispatcher->dispatchCommonCrawlIndexWatch('schedule');
+})->dailyAt('06:00')
+    ->when(fn () => now('UTC')->day >= 1 && now('UTC')->day <= 7)
+    ->name('scraper:watch-common-crawl-index');
+
 // Weekly on Sundays at 03:00 UTC: refresh discovered ATS boards from Common Crawl / registries
 Schedule::call(function (ScrapeDispatcher $dispatcher) {
     $discoverable = array_diff(

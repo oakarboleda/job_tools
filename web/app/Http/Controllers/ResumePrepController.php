@@ -151,31 +151,41 @@ class ResumePrepController extends Controller
         $summary = collect($library['summaries'])->first(fn (array $row): bool => $this->approved($row['status']));
         $skills = collect($library['skills'])->filter(fn (array $row): bool => $this->approved($row['verified']))
             ->pluck('skill')->unique()->values()->all();
-        $document = ResumeDocument::query()->firstOrCreate(
-            ['generation_id' => $data['generationId']],
-            [
-                'user_id' => $user->id,
-                'job_application_id' => $application->id,
-                'version_label' => now('America/Chicago')->format('\vY.m.d').'.'.Str::substr($data['generationId'], 0, 8),
-                'approved_snapshot' => [
-                    'source' => 'profile',
-                    'company' => $job->company,
-                    'title' => $headline['jobTitle'],
-                    'titleId' => $headline['id'],
-                    'advertisedTitle' => $job->title,
-                    'contact' => $contact,
-                    'summary' => $summary['summary'] ?? '',
-                    'skills' => $skills,
-                    'employment' => $employment,
-                    'bullets' => $selected,
-                ],
-                'status' => ResumeDocument::STATUS_SAVED,
-                'history_logged' => false,
-            ],
-        );
+        $snapshot = [
+            'source' => 'profile',
+            'company' => $job->company,
+            'title' => $headline['jobTitle'],
+            'titleId' => $headline['id'],
+            'advertisedTitle' => $job->title,
+            'contact' => $contact,
+            'summary' => $summary['summary'] ?? '',
+            'skills' => $skills,
+            'employment' => $employment,
+            'bullets' => $selected,
+        ];
+        $attributes = [
+            'user_id' => $user->id,
+            'job_application_id' => $application->id,
+            'generation_id' => $data['generationId'],
+            'version_label' => now('America/Chicago')->format('\vY.m.d').'.'.Str::substr($data['generationId'], 0, 8),
+            'approved_snapshot' => $snapshot,
+            'status' => ResumeDocument::STATUS_SAVED,
+            'history_logged' => false,
+        ];
 
-        abort_unless($document->user_id === $user->id && $document->job_application_id === $application->id
-            && ($document->approved_snapshot['source'] ?? null) === 'profile', 404);
+        $latest = ResumeDocument::query()
+            ->where('user_id', $user->id)
+            ->where('job_application_id', $application->id)
+            ->where('approved_snapshot->source', 'profile')
+            ->latest('id')
+            ->first();
+
+        if ($latest) {
+            $latest->fill($attributes)->save();
+            $document = $latest->fresh();
+        } else {
+            $document = ResumeDocument::query()->create($attributes);
+        }
 
         return response()->json(['document' => $document->historyRow()]);
     }
@@ -187,6 +197,7 @@ class ResumePrepController extends Controller
         $snapshot = $this->normalizedSnapshot($document);
 
         return Inertia::render('Profile/ResumeDocument', [
+            'documentId' => $document->id,
             'title' => $snapshot['title'],
             'advertisedTitle' => $snapshot['advertisedTitle'] ?? null,
             'downloadUrl' => route('profile.documents.download', $document, absolute: false),

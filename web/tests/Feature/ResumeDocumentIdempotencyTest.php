@@ -144,7 +144,8 @@ class ResumeDocumentIdempotencyTest extends TestCase
                 && ! str_contains($html, 'Unverified skill')
                 && ! str_contains($html, 'Built dashboards.'))
             ->etc());
-        $this->get(route('profile.documents.download', ResumeDocument::query()->sole(), absolute: false))
+        $document = ResumeDocument::query()->sole();
+        $this->get(route('profile.documents.download', $document, absolute: false))
             ->assertOk()
             ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
         $this->get('/profile')->assertInertia(fn (Assert $page) => $page
@@ -152,8 +153,14 @@ class ResumeDocumentIdempotencyTest extends TestCase
         $this->get("/applications/{$application->id}/resume")->assertInertia(fn (Assert $page) => $page
             ->has('documents', 1)->where('documents.0.bullets.0.text', 'Built reports.')->etc());
 
-        $this->postJson($url, ['generationId' => (string) Str::uuid(), 'bullets' => []])
-            ->assertOk()->assertJsonPath('document.bullets', []);
+        $replaced = $this->postJson($url, [
+            'generationId' => (string) Str::uuid(),
+            'titleId' => $title->id,
+            'bullets' => [],
+        ])->assertOk()->assertJsonPath('document.bullets', []);
+        $this->assertDatabaseCount('resume_documents', 1);
+        $this->assertSame($document->id, $replaced->json('document.id'));
+        $this->assertSame($documentUrl, $replaced->json('document.url'));
 
         $importAttributes = ['original_filename' => 'private.txt', 'mime' => 'text/plain', 'storage_path' => 'private.txt'];
         $owner->profileResumeImports()->create($importAttributes + ['status' => 'completed']);
@@ -165,20 +172,27 @@ class ResumeDocumentIdempotencyTest extends TestCase
 
         $this->get('/resume-settings')->assertRedirect('/resumes');
         $this->get('/resumes')->assertInertia(fn (Assert $page) => $page
-            ->component('Resumes/Index')->has('documents', 2)
+            ->component('Resumes/Index')->has('documents', 1)
             ->where('documents.0.positionId', $posting->id)
-            ->where('documents.1.positionId', $posting->id)
             ->where('documents.0.prepareUrl', "/applications/{$application->id}/resume")
+            ->where('documents.0.bullets', [])
             ->etc());
+        $toDelete = ResumeDocument::query()->sole();
+        $this->from('/resumes')->delete("/profile/documents/{$toDelete->id}")
+            ->assertRedirect('/resumes')
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('resume_documents', ['id' => $toDelete->id]);
+        $this->get('/resumes')->assertInertia(fn (Assert $page) => $page
+            ->component('Resumes/Index')->has('documents', 0)->etc());
         $this->get('/resumes/metrics')->assertInertia(fn (Assert $page) => $page
             ->component('Resumes/Metrics')
             ->where('analytics.pipeline.1.count', 0)
             ->where('analytics.pipeline.2.status', 'interviewing')
             ->where('analytics.pipeline.2.count', 1)
-            ->where('analytics.generated', 2)
-            ->where('analytics.positions', 1)
-            ->where('analytics.selectedBullets', 1)
-            ->where('analytics.averageBulletScore', 18.25)
+            ->where('analytics.generated', 0)
+            ->where('analytics.positions', 0)
+            ->where('analytics.selectedBullets', 0)
+            ->where('analytics.averageBulletScore', null)
             ->has('analytics.daily', 14)
             ->where('analytics.daily.13.applied', 1)
             ->where('analytics.daily.13.completed', 1)

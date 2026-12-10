@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\RunAtsCheckJob;
 use App\Jobs\RunAtsDiscoveryJob;
 use App\Jobs\RunSourceScrapeJob;
+use App\Jobs\WatchCommonCrawlIndexJob;
 use App\Models\AtsBoard;
 use App\Models\ScrapeRun;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -150,5 +151,57 @@ class PythonRunnerAndJobsTest extends TestCase
         $run->refresh();
         $this->assertSame(ScrapeRun::STATUS_FAILED, $run->status);
         $this->assertStringContainsString('Connection timed out', (string) $run->error_message);
+    }
+
+    public function test_watch_common_crawl_index_job_replaces_older_queued_discovery(): void
+    {
+        $stale = ScrapeRun::create([
+            'type' => ScrapeRun::TYPE_DISCOVER_ATS,
+            'target' => 'ashby',
+            'status' => ScrapeRun::STATUS_QUEUED,
+            'triggered_by' => 'schedule',
+        ]);
+        $watch = ScrapeRun::create([
+            'type' => ScrapeRun::TYPE_WATCH_COMMON_CRAWL_INDEX,
+            'target' => 'collinfo',
+            'status' => ScrapeRun::STATUS_QUEUED,
+            'triggered_by' => 'schedule',
+        ]);
+
+        Process::fake(function ($process) {
+            $cmd = $process->command;
+            $outputIdx = array_search('--output', $cmd, true);
+            $outputPath = $cmd[$outputIdx + 1];
+
+            file_put_contents($outputPath, json_encode([
+                'type' => 'watch_common_crawl_index',
+                'status' => 'released',
+                'released' => true,
+                'replaced' => true,
+                'latest_id' => 'CC-MAIN-2026-47',
+                'replaced_id' => 'CC-MAIN-2026-43',
+                'previous_id' => 'CC-MAIN-2026-43',
+            ]));
+
+            return Process::result(
+                output: "Replaced Common Crawl index: CC-MAIN-2026-43 → CC-MAIN-2026-47\nRESULT_JSON:{\"type\":\"watch_common_crawl_index\",\"status\":\"released\",\"released\":true,\"latest_id\":\"CC-MAIN-2026-47\",\"replaced_id\":\"CC-MAIN-2026-43\"}\n",
+                exitCode: 0,
+            );
+        });
+
+        WatchCommonCrawlIndexJob::dispatchSync($watch->id, true);
+
+        $watch->refresh();
+        $stale->refresh();
+        $this->assertSame(ScrapeRun::STATUS_COMPLETED, $watch->status);
+        $this->assertSame('CC-MAIN-2026-47', $watch->target);
+        $this->assertSame(1, $watch->jobs_found);
+        $this->assertGreaterThan(0, $watch->jobs_created);
+        $this->assertSame(ScrapeRun::STATUS_FAILED, $stale->status);
+        $this->assertStringContainsString('CC-MAIN-2026-47', (string) $stale->error_message);
+        $this->assertDatabaseHas('scrape_runs', [
+            'type' => ScrapeRun::TYPE_DISCOVER_ATS,
+            'triggered_by' => 'common_crawl_index',
+        ]);
     }
 }

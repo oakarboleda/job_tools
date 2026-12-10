@@ -36,6 +36,10 @@ class RunAtsDiscoveryJob implements ShouldQueue
     public function handle(PythonRunner $runner, BoardSyncService $boardSync): void
     {
         $run = ScrapeRun::query()->findOrFail($this->scrapeRunId);
+        if ($run->status === ScrapeRun::STATUS_FAILED) {
+            // Superseded when a newer Common Crawl index replaced this wave.
+            return;
+        }
 
         $args = ['--ats', $this->ats];
         if ($this->maxPages !== null) {

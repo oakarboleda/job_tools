@@ -17,7 +17,9 @@ return [
         'discover_ats' => (int) env('SCRAPER_TIMEOUT_DISCOVER', 3600),
         'check_ats' => (int) env('SCRAPER_TIMEOUT_CHECK', 1800),
         'aggregate_source' => (int) env('SCRAPER_TIMEOUT_SOURCE', 600),
+        'watch_common_crawl_index' => (int) env('SCRAPER_TIMEOUT_WATCH_CC', 90),
     ],
+
 
     'ats_providers' => [
         'ashby' => 'Ashby',

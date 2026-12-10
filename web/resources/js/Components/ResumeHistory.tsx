@@ -1,4 +1,5 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
+import { useState } from 'react';
 import BulletScore from './BulletScore';
 import { cardClass } from './styles';
 
@@ -17,12 +18,30 @@ export type SavedResume = {
 };
 
 export default function ResumeHistory({ documents }: { documents: SavedResume[] }) {
+    const [deletingId, setDeletingId] = useState<number | null>(null);
     const byPosition = new Map<number, SavedResume[]>();
     for (const resume of documents) {
         const versions = byPosition.get(resume.positionId) ?? [];
         versions.push(resume);
         byPosition.set(resume.positionId, versions);
     }
+
+    const remove = (resume: SavedResume) => {
+        if (deletingId !== null) {
+            return;
+        }
+
+        const label = [resume.version, resume.headline || resume.title].filter(Boolean).join(' · ');
+        if (!window.confirm(`Delete generated résumé${label ? ` “${label}”` : ''}?`)) {
+            return;
+        }
+
+        setDeletingId(resume.id);
+        router.delete(`/profile/documents/${resume.id}`, {
+            preserveScroll: true,
+            onFinish: () => setDeletingId(null),
+        });
+    };
 
     return (
         <section className={`${cardClass} p-5`} aria-labelledby="resume-history-heading">
@@ -82,7 +101,7 @@ export default function ResumeHistory({ documents }: { documents: SavedResume[] 
                                             ) : '—'}
                                         </td>
                                         <td className="p-2">{average === null ? '—' : average.toFixed(2)}</td>
-                                        <td className="space-x-2 p-2">
+                                        <td className="space-x-2 p-2 whitespace-nowrap">
                                             {resume.url && (resume.url.startsWith('/') ? (
                                                 <Link href={resume.url} className="text-indigo-700 underline">Preview</Link>
                                             ) : (
@@ -91,6 +110,14 @@ export default function ResumeHistory({ documents }: { documents: SavedResume[] 
                                             {resume.downloadUrl && (
                                                 <a href={resume.downloadUrl} className="text-indigo-700 underline">DOCX</a>
                                             )}
+                                            <button
+                                                type="button"
+                                                className="cursor-pointer text-red-600 underline disabled:cursor-not-allowed disabled:opacity-50"
+                                                disabled={deletingId === resume.id}
+                                                onClick={() => remove(resume)}
+                                            >
+                                                {deletingId === resume.id ? 'Deleting…' : 'Delete'}
+                                            </button>
                                         </td>
                                     </tr>
                                 );

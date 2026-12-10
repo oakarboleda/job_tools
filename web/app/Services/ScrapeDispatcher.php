@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Jobs\RunAtsCheckJob;
 use App\Jobs\RunAtsDiscoveryJob;
 use App\Jobs\RunSourceScrapeJob;
+use App\Jobs\WatchCommonCrawlIndexJob;
 use App\Models\ScrapeRun;
 
 class ScrapeDispatcher
@@ -55,6 +56,20 @@ class ScrapeDispatcher
         ]);
 
         RunSourceScrapeJob::dispatch($source, $run->id, $headed);
+
+        return $run;
+    }
+
+    public function dispatchCommonCrawlIndexWatch(string $triggeredBy = 'schedule', bool $force = false): ScrapeRun
+    {
+        $run = ScrapeRun::create([
+            'type' => ScrapeRun::TYPE_WATCH_COMMON_CRAWL_INDEX,
+            'target' => 'collinfo',
+            'status' => ScrapeRun::STATUS_QUEUED,
+            'triggered_by' => $triggeredBy,
+        ]);
+
+        WatchCommonCrawlIndexJob::dispatch($run->id, $force);
 
         return $run;
     }

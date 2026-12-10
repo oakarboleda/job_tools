@@ -9,6 +9,8 @@ class ScrapeRun extends Model
     public const TYPE_DISCOVER_ATS = 'discover_ats';
     public const TYPE_CHECK_ATS = 'check_ats';
     public const TYPE_AGGREGATE_SOURCE = 'aggregate_source';
+    public const TYPE_WATCH_COMMON_CRAWL_INDEX = 'watch_common_crawl_index';
+
 
     public const STATUS_QUEUED = 'queued';
     public const STATUS_RUNNING = 'running';

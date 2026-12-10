@@ -77,7 +77,14 @@ python scraper/check_ats_matches.py --ats ashby --limit 10 --config /tmp/cfg.jso
 
 # Discover ATS boards
 python scraper/discover_ats_slugs.py --ats greenhouse --max-pages 2 --output /tmp/gh_boards.json
+
+# Watch for a new Common Crawl monthly index (intended for days 1–7)
+python scraper/watch_common_crawl_index.py
+python scraper/watch_common_crawl_index.py --force
+python scraper/watch_common_crawl_index.py --loop --interval-hours 6
 ```
+
+The Laravel scheduler runs `watch_common_crawl_index.py` daily at 06:00 UTC on the 1st–7th. When a new index id appears in `collinfo.json`, it overwrites the stored older index in `scraper/data/common_crawl_index_state.json`, fails any still-queued discovery runs from the previous index, and dispatches a fresh ATS discovery wave for every non-manual provider.
 
 ## Production Deployment (Docker Compose / VPS)
 
