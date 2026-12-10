@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\JobApplication;
 use App\Models\JobPosting;
 use App\Models\User;
+use App\Models\UserJobMatch;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -84,6 +85,8 @@ class ApplicationService
         if (! $resolved['posting']) {
             throw ValidationException::withMessages(['url' => 'A job URL and title/role are required.']);
         }
+
+        UserJobMatch::recordForUser($user->id, [(int) $resolved['posting']->id]);
 
         $application = $this->upsertForUser($user, $resolved['posting'], [
             'status' => $this->mapStatus((string) ($payload['status'] ?? 'saved')),

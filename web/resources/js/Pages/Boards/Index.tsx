@@ -10,11 +10,12 @@ type Props = {
     boards: Paginated<Board>;
     providers: Record<string, string>;
     summary: Record<string, BoardSummary>;
+    canManageBoards: boolean;
 };
 
 const EMPTY_SUMMARY: BoardSummary = { total_boards: 0, active_boards: 0, total_open: 0 };
 
-export default function Index({ filters, boards, providers, summary }: Props) {
+export default function Index({ filters, boards, providers, summary, canManageBoards }: Props) {
     const [search, setSearch] = useState(filters.search);
 
     const visit = (next: Partial<BoardFilters>) => {
@@ -49,8 +50,8 @@ export default function Index({ filters, boards, providers, summary }: Props) {
                 <div>
                     <h1 className="text-xl font-semibold text-slate-900">ATS boards</h1>
                     <p className="text-sm text-slate-500">
-                        Company career boards discovered by the ATS scanners. Mute noisy boards and re-check any of
-                        them on demand.
+                        Shared board directory. Re-check boards for your own feed
+                        {canManageBoards ? '; admins can mute noisy boards for everyone.' : '.'}
                     </p>
                 </div>
             </header>
@@ -175,13 +176,15 @@ export default function Index({ filters, boards, providers, summary }: Props) {
                                         >
                                             Check
                                         </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => toggleBoard(board.id)}
-                                            className={secondaryButtonClass}
-                                        >
-                                            {board.is_active ? 'Mute' : 'Unmute'}
-                                        </button>
+                                        {canManageBoards && (
+                                            <button
+                                                type="button"
+                                                onClick={() => toggleBoard(board.id)}
+                                                className={secondaryButtonClass}
+                                            >
+                                                {board.is_active ? 'Mute' : 'Unmute'}
+                                            </button>
+                                        )}
                                     </div>
                                 </td>
                             </tr>

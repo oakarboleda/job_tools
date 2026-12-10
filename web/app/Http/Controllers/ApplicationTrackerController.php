@@ -6,6 +6,7 @@ use App\Models\JobApplication;
 use App\Models\JobPosting;
 use App\Models\TrackerCell;
 use App\Models\TrackerColumn;
+use App\Models\UserJobMatch;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -114,6 +115,8 @@ class ApplicationTrackerController extends Controller
             'last_seen_at' => now(),
             'is_active' => true,
         ]);
+
+        UserJobMatch::recordForUser($request->user()->id, [(int) $posting->id]);
 
         JobApplication::create([
             'user_id' => $request->user()->id,

@@ -21,9 +21,22 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
     }
 
     /**
-     * Register the Horizon gate.
+     * Configure Horizon authorization.
      *
-     * This gate determines who can access Horizon in non-local environments.
+     * Override the package default that always allows local environments so
+     * test users never reach the dashboard without admin permission.
+     */
+    protected function authorization(): void
+    {
+        $this->gate();
+
+        Horizon::auth(function ($request) {
+            return Gate::check('viewHorizon', [$request->user()]);
+        });
+    }
+
+    /**
+     * Register the Horizon gate.
      */
     protected function gate(): void
     {
@@ -32,8 +45,9 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
                 return false;
             }
 
-            // Local development only unless HORIZON_ALLOWED_EMAILS is set.
-            if (app()->environment('local')) {
+            // Admins always pass. Optional email allow-list can grant extra access
+            // in non-local environments without promoting those users to admin.
+            if ($user->canViewHorizon()) {
                 return true;
             }
 

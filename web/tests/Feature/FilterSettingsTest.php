@@ -51,7 +51,7 @@ class FilterSettingsTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('success', 'Scraper filter saved. Upcoming scrape runs will use these rules.');
 
-        $settings = ScraperSetting::current()->fresh();
+        $settings = ScraperSetting::forUser($user)->fresh();
         $this->assertTrue($settings->remote_only);
         $this->assertSame(14, $settings->max_post_age_days);
         $this->assertSame(8, $settings->max_workers);

@@ -5,19 +5,20 @@ namespace App\Http\Controllers;
 use App\Http\Requests\UpdateScraperSettingsRequest;
 use App\Models\ScraperSetting;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class FilterSettingsController extends Controller
 {
-    public function edit(): Response
+    public function edit(Request $request): Response
     {
         $groups = ['api' => [], 'public_browser' => [], 'auth_browser' => []];
         foreach (config('scraper.sources', []) as $key => $meta) {
             $groups[$meta['group'] ?? 'api'][] = ['key' => $key, 'name' => $meta['name']];
         }
 
-        $settings = ScraperSetting::current();
+        $settings = ScraperSetting::forUser($request->user());
 
         return Inertia::render('Settings/Index', [
             'settings' => $settings->toPythonConfig(),
@@ -37,7 +38,7 @@ class FilterSettingsController extends Controller
         $titleInclude = array_values($data['title_include_keywords']);
         $titleExclude = array_values($data['title_exclude_keywords'] ?? []);
 
-        ScraperSetting::current()->update([
+        ScraperSetting::forUser($request->user())->update([
             'remote_only' => $data['remote_only'],
             'usa_only' => $data['usa_only'],
             'max_post_age_days' => $data['max_post_age_days'],

@@ -2,11 +2,17 @@ export type AuthUser = {
     id: number;
     name: string;
     email: string;
+    is_admin?: boolean;
 };
 
 export type SharedProps = {
     name: string;
-    auth: { user: AuthUser | null };
+    auth: {
+        user: AuthUser | null;
+        can?: {
+            viewHorizon?: boolean;
+        };
+    };
     flash: { success: string | null; extension_token?: string | null };
 };
 

@@ -38,7 +38,13 @@ php artisan scraper:import-legacy   # Imports existing scraper/data/*.json board
 npm install && npm run build
 ```
 
-Default seeded account: `demo@example.com` / `password`.
+Seeded accounts:
+
+| Email | Password | Access |
+| --- | --- | --- |
+| `admin@example.com` | `roswell` | Admin — can open Horizon |
+| `test@example.com` | `roswell` | Test user — no Horizon tab/access |
+| `demo@example.com` | `roswell` | Regular job seeker — no Horizon |
 
 ### 3. Run Locally
 

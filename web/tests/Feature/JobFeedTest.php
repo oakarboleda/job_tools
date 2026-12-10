@@ -17,9 +17,10 @@ class JobFeedTest extends TestCase
     public function test_job_feed_renders_active_jobs_matching_the_search(): void
     {
         $user = User::factory()->create();
-        $this->makeJob(['title' => 'Senior Laravel Engineer']);
-        $this->makeJob(['title' => 'Data Analyst']);
-        $this->makeJob(['title' => 'Retired Laravel Role', 'is_active' => false]);
+        $this->makeJob(['title' => 'Senior Laravel Engineer'], $user);
+        $this->makeJob(['title' => 'Data Analyst'], $user);
+        $this->makeJob(['title' => 'Retired Laravel Role', 'is_active' => false], $user);
+        $this->makeJob(['title' => 'Other User Laravel Role']); // unmatched → hidden
 
         $this->actingAs($user)
             ->get('/jobs?search=laravel')
@@ -35,8 +36,8 @@ class JobFeedTest extends TestCase
     public function test_hide_dismissed_defaults_on_and_can_be_turned_off(): void
     {
         $user = User::factory()->create();
-        $dismissed = $this->makeJob(['title' => 'Dismissed role']);
-        $this->makeJob(['title' => 'Open role']);
+        $dismissed = $this->makeJob(['title' => 'Dismissed role'], $user);
+        $this->makeJob(['title' => 'Open role'], $user);
 
         JobApplication::create([
             'user_id' => $user->id,
@@ -54,7 +55,7 @@ class JobFeedTest extends TestCase
     public function test_selected_job_opens_the_detail_drawer_with_description(): void
     {
         $user = User::factory()->create();
-        $job = $this->makeJob(['title' => 'Platform Engineer', 'description' => 'Own the deploy pipeline.']);
+        $job = $this->makeJob(['title' => 'Platform Engineer', 'description' => 'Own the deploy pipeline.'], $user);
 
         $this->actingAs($user)->get('/jobs?job='.$job->id)
             ->assertInertia(fn (Assert $page) => $page

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ScraperSetting extends Model
 {
@@ -45,6 +46,7 @@ class ScraperSetting extends Model
     ];
 
     protected $fillable = [
+        'user_id',
         'remote_only',
         'usa_only',
         'max_post_age_days',
@@ -56,6 +58,11 @@ class ScraperSetting extends Model
         'title_exclude_keywords',
         'enabled_sources',
     ];
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
 
     protected function casts(): array
     {
@@ -71,19 +78,17 @@ class ScraperSetting extends Model
         ];
     }
 
-    public static function current(): self
+    /**
+     * @return array<string, mixed>
+     */
+    public static function defaultAttributes(): array
     {
-        $existing = self::query()->first();
-        if ($existing) {
-            return $existing;
-        }
-
         $defaultSources = array_keys(array_filter(
             config('scraper.sources', []),
             fn (array $meta) => ! ($meta['requires_auth'] ?? false)
         ));
 
-        return self::create([
+        return [
             'remote_only' => true,
             'usa_only' => true,
             'max_post_age_days' => 3,
@@ -94,7 +99,21 @@ class ScraperSetting extends Model
             'title_include_keywords' => self::DEFAULT_TITLE_INCLUDE_KEYWORDS,
             'title_exclude_keywords' => self::DEFAULT_TITLE_EXCLUDE_KEYWORDS,
             'enabled_sources' => $defaultSources,
-        ]);
+        ];
+    }
+
+    public static function forUser(User $user): self
+    {
+        return self::query()->firstOrCreate(
+            ['user_id' => $user->id],
+            self::defaultAttributes()
+        );
+    }
+
+    /** Unsaved defaults for system runs (discovery / Common Crawl) with no owning user. */
+    public static function systemDefaults(): self
+    {
+        return new self(self::defaultAttributes());
     }
 
     /**

@@ -3,6 +3,8 @@
 namespace Tests\Concerns;
 
 use App\Models\JobPosting;
+use App\Models\User;
+use App\Models\UserJobMatch;
 use Illuminate\Support\Str;
 
 trait MakesJobPostings
@@ -10,11 +12,11 @@ trait MakesJobPostings
     /**
      * @param  array<string, mixed>  $overrides
      */
-    protected function makeJob(array $overrides = []): JobPosting
+    protected function makeJob(array $overrides = [], ?User $forUser = null): JobPosting
     {
         $url = $overrides['url'] ?? 'https://boards.example.com/jobs/'.Str::random(10);
 
-        return JobPosting::create(array_merge([
+        $job = JobPosting::create(array_merge([
             'source' => 'greenhouse',
             'ats' => 'greenhouse',
             'title' => 'Software Engineer',
@@ -29,5 +31,11 @@ trait MakesJobPostings
             'last_seen_at' => now(),
             'is_active' => true,
         ], $overrides));
+
+        if ($forUser) {
+            UserJobMatch::recordForUser($forUser->id, [(int) $job->id]);
+        }
+
+        return $job;
     }
 }

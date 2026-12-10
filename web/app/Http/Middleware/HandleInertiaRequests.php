@@ -31,7 +31,11 @@ class HandleInertiaRequests extends Middleware
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
+                    'is_admin' => $user->canViewHorizon(),
                 ] : null,
+                'can' => [
+                    'viewHorizon' => $user?->can('viewHorizon') ?? false,
+                ],
             ],
             'flash' => [
                 'success' => $request->session()->get('success'),

@@ -74,28 +74,38 @@ class BoardDirectoryController extends Controller
             'boards' => $boards,
             'providers' => config('scraper.ats_providers', []),
             'summary' => $summary,
+            'canManageBoards' => (bool) $request->user()->is_admin,
         ]);
     }
 
-    public function toggle(AtsBoard $board): RedirectResponse
+    public function toggle(Request $request, AtsBoard $board): RedirectResponse
     {
+        abort_unless($request->user()->is_admin, 403);
+
         $board->update(['is_active' => ! $board->is_active]);
 
         return back();
     }
 
-    public function checkBoard(AtsBoard $board, ScrapeDispatcher $dispatcher): RedirectResponse
+    public function checkBoard(Request $request, AtsBoard $board, ScrapeDispatcher $dispatcher): RedirectResponse
     {
-        $run = $dispatcher->dispatchAtsCheck($board->ats, 'manual', false, null, [$board->id]);
+        $run = $dispatcher->dispatchAtsCheck(
+            $board->ats,
+            'manual',
+            false,
+            null,
+            [$board->id],
+            $request->user(),
+        );
 
         return back()->with('success', "Queued ATS check run #{$run->id} for {$board->ats}/{$board->slug}.");
     }
 
-    public function checkProvider(string $ats, ScrapeDispatcher $dispatcher): RedirectResponse
+    public function checkProvider(Request $request, string $ats, ScrapeDispatcher $dispatcher): RedirectResponse
     {
         abort_unless(array_key_exists($ats, config('scraper.ats_providers', [])), 404);
 
-        $run = $dispatcher->dispatchAtsCheck($ats, 'manual');
+        $run = $dispatcher->dispatchAtsCheck($ats, 'manual', user: $request->user());
 
         return back()->with('success', "Queued full ATS check run #{$run->id} for {$ats}.");
     }

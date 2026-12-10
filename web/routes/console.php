@@ -3,10 +3,11 @@
 use App\Models\AtsBoard;
 use App\Models\JobPosting;
 use App\Models\ScraperSetting;
+use App\Models\User;
 use App\Services\ScrapeDispatcher;
 use Illuminate\Support\Facades\Schedule;
 
-// Every 4 hours: scan active ATS boards and enabled non-auth sources
+// Every 4 hours: each user scans active ATS boards + their enabled non-auth sources
 Schedule::call(function (ScrapeDispatcher $dispatcher) {
     $activeAts = AtsBoard::query()
         ->where('is_active', true)
@@ -14,28 +15,27 @@ Schedule::call(function (ScrapeDispatcher $dispatcher) {
         ->pluck('ats')
         ->all();
 
-    foreach ($activeAts as $ats) {
-        $dispatcher->dispatchAtsCheck($ats, 'schedule');
-    }
-
-    $settings = ScraperSetting::current();
-    $enabledSources = $settings->enabled_sources ?? [];
     $allSources = config('scraper.sources', []);
 
-    foreach ($enabledSources as $source) {
-        if (! isset($allSources[$source])) {
-            continue;
-        }
-        // Skip ats_direct here because per-ATS check jobs already cover it with granular retries
-        if ($source === 'ats_direct') {
-            continue;
-        }
-        $dispatcher->dispatchSourceScrape($source, 'schedule');
-    }
+    User::query()
+        ->whereHas('scraperSetting')
+        ->orderBy('id')
+        ->each(function (User $user) use ($dispatcher, $activeAts, $allSources) {
+            foreach ($activeAts as $ats) {
+                $dispatcher->dispatchAtsCheck($ats, 'schedule', user: $user);
+            }
+
+            $enabledSources = ScraperSetting::forUser($user)->enabled_sources ?? [];
+            foreach ($enabledSources as $source) {
+                if (! isset($allSources[$source]) || $source === 'ats_direct') {
+                    continue;
+                }
+                $dispatcher->dispatchSourceScrape($source, 'schedule', user: $user);
+            }
+        });
 })->everyFourHours()->name('scraper:periodic-checks');
 
 // Daily at 06:00 UTC on the 1st–7th: watch for a new Common Crawl monthly index.
-// When a new index is detected, WatchCommonCrawlIndexJob dispatches ATS discovery.
 Schedule::call(function (ScrapeDispatcher $dispatcher) {
     $dispatcher->dispatchCommonCrawlIndexWatch('schedule');
 })->dailyAt('06:00')
@@ -62,5 +62,4 @@ Schedule::call(function () {
         ->update(['is_active' => false]);
 })->dailyAt('02:00')->name('scraper:deactivate-stale');
 
-// Every 5 minutes: record Horizon queue & job metrics snapshots
 Schedule::command('horizon:snapshot')->everyFiveMinutes();

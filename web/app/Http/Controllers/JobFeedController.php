@@ -22,7 +22,9 @@ class JobFeedController extends Controller
         $filters = $this->filtersFrom($request);
         $userId = $request->user()->id;
 
-        $query = JobPosting::query()->where('is_active', true);
+        $query = JobPosting::query()
+            ->where('is_active', true)
+            ->whereHas('matches', fn ($q) => $q->where('user_id', $userId));
 
         if ($filters['search'] !== '') {
             $needle = '%'.$filters['search'].'%';
@@ -92,7 +94,10 @@ class JobFeedController extends Controller
         $selectedJob = null;
         $selectedStatus = null;
         if ($jobId = $request->integer('job')) {
-            $selectedJob = JobPosting::query()->find($jobId);
+            $selectedJob = JobPosting::query()
+                ->whereKey($jobId)
+                ->whereHas('matches', fn ($q) => $q->where('user_id', $userId))
+                ->first();
             if ($selectedJob) {
                 $selectedStatus = JobApplication::query()
                     ->where('user_id', $userId)
@@ -101,13 +106,17 @@ class JobFeedController extends Controller
             }
         }
 
+        $matchedActive = JobPosting::query()
+            ->where('is_active', true)
+            ->whereHas('matches', fn ($q) => $q->where('user_id', $userId));
+
         return Inertia::render('Jobs/Index', [
             'filters' => $filters,
             'jobs' => $jobs,
-            'sources' => $this->sourceOptions(),
+            'sources' => $this->sourceOptions($userId),
             'stats' => [
-                'active_jobs' => JobPosting::query()->where('is_active', true)->count(),
-                'remote_jobs' => JobPosting::query()->where('is_active', true)->where('work_arrangement', 'like', '%Remote%')->count(),
+                'active_jobs' => (clone $matchedActive)->count(),
+                'remote_jobs' => (clone $matchedActive)->where('work_arrangement', 'like', '%Remote%')->count(),
                 'tracked_jobs' => JobApplication::query()->where('user_id', $userId)->where('status', '!=', 'dismissed')->count(),
                 'active_boards' => AtsBoard::query()->where('is_active', true)->count(),
             ],
@@ -183,10 +192,11 @@ class JobFeedController extends Controller
     /**
      * @return array<int, array{value: string, label: string}>
      */
-    private function sourceOptions(): array
+    private function sourceOptions(int $userId): array
     {
         return JobPosting::query()
             ->where('is_active', true)
+            ->whereHas('matches', fn ($q) => $q->where('user_id', $userId))
             ->selectRaw('COALESCE(ats, source) as value, source')
             ->distinct()
             ->orderBy('source')

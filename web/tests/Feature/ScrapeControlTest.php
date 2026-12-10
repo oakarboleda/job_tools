@@ -35,13 +35,22 @@ class ScrapeControlTest extends TestCase
 
     public function test_muting_a_board_toggles_its_active_flag(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
         $board = AtsBoard::create(['ats' => 'ashby', 'slug' => 'stripe', 'api_url' => 'https://example.com/api', 'is_active' => true]);
 
         $this->actingAs($user)->patch("/boards/{$board->id}/toggle")->assertRedirect();
         $this->assertFalse($board->fresh()->is_active);
 
         $this->actingAs($user)->patch("/boards/{$board->id}/toggle")->assertRedirect();
+        $this->assertTrue($board->fresh()->is_active);
+    }
+
+    public function test_non_admin_cannot_mute_boards(): void
+    {
+        $user = User::factory()->create();
+        $board = AtsBoard::create(['ats' => 'ashby', 'slug' => 'stripe', 'api_url' => 'https://example.com/api', 'is_active' => true]);
+
+        $this->actingAs($user)->patch("/boards/{$board->id}/toggle")->assertForbidden();
         $this->assertTrue($board->fresh()->is_active);
     }
 
@@ -67,12 +76,22 @@ class ScrapeControlTest extends TestCase
     public function test_scrape_monitor_renders_runs_and_selected_log(): void
     {
         $user = User::factory()->create();
+        $other = User::factory()->create();
         $run = ScrapeRun::create([
+            'user_id' => $user->id,
             'type' => ScrapeRun::TYPE_CHECK_ATS,
             'target' => 'ashby',
             'status' => ScrapeRun::STATUS_COMPLETED,
             'triggered_by' => 'manual',
             'output_log' => 'checked 4 boards',
+        ]);
+        ScrapeRun::create([
+            'user_id' => $other->id,
+            'type' => ScrapeRun::TYPE_CHECK_ATS,
+            'target' => 'lever',
+            'status' => ScrapeRun::STATUS_COMPLETED,
+            'triggered_by' => 'manual',
+            'output_log' => 'other user run',
         ]);
 
         $this->actingAs($user)->get("/runs?run={$run->id}")
@@ -112,13 +131,25 @@ class ScrapeControlTest extends TestCase
     public function test_discovery_run_is_queued_for_a_valid_provider(): void
     {
         Queue::fake();
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
 
         $this->actingAs($user)
             ->post('/runs/ats-discovery', ['ats' => 'lever', 'max_pages' => 5])
             ->assertRedirect();
 
         Queue::assertPushed(RunAtsDiscoveryJob::class);
+    }
+
+    public function test_non_admin_cannot_queue_discovery(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post('/runs/ats-discovery', ['ats' => 'lever', 'max_pages' => 5])
+            ->assertForbidden();
+
+        Queue::assertNothingPushed();
     }
 
     public function test_source_scrape_is_queued_for_a_known_source(): void

@@ -16,6 +16,7 @@ type Props = {
     selectedRun: RunDetail | null;
     providers: Record<string, string>;
     sources: Record<string, SourceMeta>;
+    canManageDiscovery: boolean;
 };
 
 const STATUS_STYLES: Record<string, string> = {
@@ -31,7 +32,7 @@ const TYPE_LABELS: Record<string, string> = {
     source_scrape: 'Source scrape',
 };
 
-export default function Index({ runs, selectedRun, providers, sources }: Props) {
+export default function Index({ runs, selectedRun, providers, sources, canManageDiscovery }: Props) {
     const [checkAts, setCheckAts] = useState(Object.keys(providers)[0] ?? '');
     const [checkLimit, setCheckLimit] = useState('');
     const [checkAllAges, setCheckAllAges] = useState(false);
@@ -137,43 +138,53 @@ export default function Index({ runs, selectedRun, providers, sources }: Props) 
                     </button>
                 </form>
 
-                <form
-                    className={`${cardClass} space-y-3 p-4`}
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        submit('/runs/ats-discovery', {
-                            ats: discoverAts,
-                            max_pages: discoverMaxPages ? Number(discoverMaxPages) : null,
-                        });
-                    }}
-                >
-                    <h2 className="font-semibold text-slate-900">Discover boards</h2>
-                    <p className="text-xs text-slate-500">Search for new company boards on one provider.</p>
-                    <select
-                        className={selectClass}
-                        value={discoverAts}
-                        onChange={(e) => setDiscoverAts(e.target.value)}
-                        aria-label="Provider to discover"
+                {canManageDiscovery ? (
+                    <form
+                        className={`${cardClass} space-y-3 p-4`}
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            submit('/runs/ats-discovery', {
+                                ats: discoverAts,
+                                max_pages: discoverMaxPages ? Number(discoverMaxPages) : null,
+                            });
+                        }}
                     >
-                        {Object.entries(providers).map(([key, label]) => (
-                            <option key={key} value={key}>
-                                {label}
-                            </option>
-                        ))}
-                    </select>
-                    <input
-                        type="number"
-                        min={1}
-                        max={100}
-                        placeholder="Max pages (optional)"
-                        className={selectClass}
-                        value={discoverMaxPages}
-                        onChange={(e) => setDiscoverMaxPages(e.target.value)}
-                    />
-                    <button type="submit" disabled={busy || !discoverAts} className={`${primaryButtonClass} w-full`}>
-                        Start discovery
-                    </button>
-                </form>
+                        <h2 className="font-semibold text-slate-900">Discover boards</h2>
+                        <p className="text-xs text-slate-500">Search for new company boards on one provider.</p>
+                        <select
+                            className={selectClass}
+                            value={discoverAts}
+                            onChange={(e) => setDiscoverAts(e.target.value)}
+                            aria-label="Provider to discover"
+                        >
+                            {Object.entries(providers).map(([key, label]) => (
+                                <option key={key} value={key}>
+                                    {label}
+                                </option>
+                            ))}
+                        </select>
+                        <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            placeholder="Max pages (optional)"
+                            className={selectClass}
+                            value={discoverMaxPages}
+                            onChange={(e) => setDiscoverMaxPages(e.target.value)}
+                        />
+                        <button type="submit" disabled={busy || !discoverAts} className={`${primaryButtonClass} w-full`}>
+                            Start discovery
+                        </button>
+                    </form>
+                ) : (
+                    <div className={`${cardClass} space-y-2 p-4`}>
+                        <h2 className="font-semibold text-slate-900">Discover boards</h2>
+                        <p className="text-xs text-slate-500">
+                            Board discovery is shared and admin-only. You can still run checks and source scrapes for
+                            your own feed.
+                        </p>
+                    </div>
+                )}
 
                 <form
                     className={`${cardClass} space-y-3 p-4 transition ${

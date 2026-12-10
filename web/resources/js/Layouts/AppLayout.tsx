@@ -63,10 +63,12 @@ export default function AppLayout({ title, children }: Props) {
                                 </Link>
                             );
                         })}
-                        <a href="/horizon" target="_blank" rel="noreferrer"
-                            className="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900">
-                            Horizon ↗
-                        </a>
+                        {props.auth.can?.viewHorizon && (
+                            <a href="/horizon" target="_blank" rel="noreferrer"
+                                className="rounded-md px-3 py-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                                Horizon ↗
+                            </a>
+                        )}
                     </nav>
                     {user && (
                         <details ref={account} className="group relative col-start-2 row-start-1 min-w-0 justify-self-end lg:col-start-3"
