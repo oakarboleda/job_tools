@@ -25,6 +25,21 @@ def load_config(path: Path | str | None) -> dict[str, Any]:
     return data
 
 
+def normalize_search_keywords(raw: Any) -> list[str]:
+    """Normalize a config search_keywords value into a clean list of phrases."""
+    if not isinstance(raw, list):
+        return []
+
+    keywords: list[str] = []
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        trimmed = item.strip()
+        if trimmed and trimmed.lower() not in {k.lower() for k in keywords}:
+            keywords.append(trimmed)
+    return keywords
+
+
 def apply_ats_direct_overrides(config: dict[str, Any]) -> dict[str, Any]:
     """
     Apply runtime filter overrides from a Laravel-generated config JSON onto
@@ -46,6 +61,28 @@ def apply_ats_direct_overrides(config: dict[str, Any]) -> dict[str, Any]:
         ats_direct.USA_ONLY = bool(config["usa_only"])
         applied["usa_only"] = ats_direct.USA_ONLY
 
+    preferred_state = config.get("preferred_state")
+    if isinstance(preferred_state, str) and preferred_state.strip():
+        ats_direct.PREFERRED_STATE = preferred_state.strip().upper()
+        applied["preferred_state"] = ats_direct.PREFERRED_STATE
+    else:
+        ats_direct.PREFERRED_STATE = ""
+        applied["preferred_state"] = ""
+
+    work_arrangements = config.get("work_arrangements")
+    if isinstance(work_arrangements, list):
+        normalized = [
+            item.strip()
+            for item in work_arrangements
+            if isinstance(item, str) and item.strip()
+        ]
+        if normalized:
+            ats_direct.WORK_ARRANGEMENTS = normalized
+            applied["work_arrangements"] = normalized
+            # Keep REMOTE_ONLY in sync for legacy callers.
+            ats_direct.REMOTE_ONLY = normalized == ["Remote"]
+            applied["remote_only"] = ats_direct.REMOTE_ONLY
+
     if "max_post_age_days" in config and config["max_post_age_days"] is not None:
         ats_direct.MAX_POST_AGE_DAYS = max(1, int(config["max_post_age_days"]))
         applied["max_post_age_days"] = ats_direct.MAX_POST_AGE_DAYS
@@ -54,17 +91,51 @@ def apply_ats_direct_overrides(config: dict[str, Any]) -> dict[str, Any]:
         ats_direct.MAX_WORKERS = max(1, int(config["max_workers"]))
         applied["max_workers"] = ats_direct.MAX_WORKERS
 
+    # Empty lists are intentional: no search keywords / no title include filter.
+    keywords = normalize_search_keywords(config.get("search_keywords"))
+    ats_direct.SEARCH_KEYWORDS = keywords
+    applied["search_keywords"] = keywords
+
+    title_include = normalize_search_keywords(config.get("title_include_keywords"))
     title_inc = config.get("title_include_regex")
-    if isinstance(title_inc, str) and title_inc.strip():
+    if title_include:
+        pattern = "|".join(re.escape(keyword) for keyword in title_include)
+        ats_direct.TITLE_INCLUDE_RE = re.compile(pattern, re.IGNORECASE)
+        applied["title_include_keywords"] = title_include
+        applied["title_include_regex"] = pattern
+    elif isinstance(title_inc, str) and title_inc.strip() and title_inc.strip() != "(?!)":
         ats_direct.TITLE_INCLUDE_RE = re.compile(title_inc.strip(), re.IGNORECASE)
         applied["title_include_regex"] = title_inc.strip()
+    else:
+        # Empty include list means keep any title (still subject to exclude).
+        ats_direct.TITLE_INCLUDE_RE = None
+        applied["title_include_keywords"] = []
+        applied["title_include_regex"] = None
 
+    title_exclude = normalize_search_keywords(config.get("title_exclude_keywords"))
     title_exc = config.get("title_exclude_regex")
-    if isinstance(title_exc, str) and title_exc.strip():
+    if title_exclude:
+        pattern = "|".join(re.escape(keyword) for keyword in title_exclude)
+        ats_direct.TITLE_EXCLUDE_RE = re.compile(pattern, re.IGNORECASE)
+        applied["title_exclude_keywords"] = title_exclude
+        applied["title_exclude_regex"] = pattern
+    elif isinstance(title_exc, str) and title_exc.strip() and title_exc.strip() != "(?!)":
         ats_direct.TITLE_EXCLUDE_RE = re.compile(title_exc.strip(), re.IGNORECASE)
         applied["title_exclude_regex"] = title_exc.strip()
+    else:
+        # Empty exclude list means do not reject titles by exclude terms.
+        ats_direct.TITLE_EXCLUDE_RE = re.compile(r"(?!)")
+        applied["title_exclude_keywords"] = []
 
     return applied
+
+
+def search_keywords(fallback: str = "software engineer") -> list[str]:
+    """Return active search keywords from ats_direct, with a single fallback term."""
+    import sources.ats_direct as ats_direct
+
+    keywords = [k for k in getattr(ats_direct, "SEARCH_KEYWORDS", []) if isinstance(k, str) and k.strip()]
+    return keywords if keywords else [fallback]
 
 
 def filter_job_posts(jobs: list[Any], config: dict[str, Any]) -> list[Any]:
@@ -87,9 +158,14 @@ def filter_job_posts(jobs: list[Any], config: dict[str, Any]) -> list[Any]:
             continue
 
         location = getattr(job, "location", "") or ""
-        arrangement = (getattr(job, "work_arrangement", "") or "").lower()
-        is_remote = True if "remote" in arrangement else None
+        arrangement = getattr(job, "work_arrangement", "") or ""
+        arrangement_l = arrangement.lower()
+        is_remote = True if "remote" in arrangement_l else None
         if not ats_direct._is_us_eligible(location, is_remote=is_remote):
+            continue
+        if not ats_direct._matches_work_arrangement(arrangement, is_remote=is_remote):
+            continue
+        if not ats_direct._matches_preferred_state(location, is_remote=is_remote):
             continue
 
         posted_at = getattr(job, "posted_at", "") or ""

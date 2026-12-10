@@ -7,6 +7,8 @@ import type { RunDetail, RunSummary } from '../../types';
 type SourceMeta = {
     name: string;
     group: string;
+    requires_browser?: boolean;
+    site_url?: string;
 };
 
 type Props = {
@@ -14,6 +16,7 @@ type Props = {
     selectedRun: RunDetail | null;
     providers: Record<string, string>;
     sources: Record<string, SourceMeta>;
+    canInitiateScrapes: boolean;
 };
 
 const STATUS_STYLES: Record<string, string> = {
@@ -29,17 +32,23 @@ const TYPE_LABELS: Record<string, string> = {
     source_scrape: 'Source scrape',
 };
 
-export default function Index({ runs, selectedRun, providers, sources }: Props) {
-    const [checkAts, setCheckAts] = useState(Object.keys(providers)[0] ?? '');
+export default function Index({ runs, selectedRun, providers, sources, canInitiateScrapes }: Props) {
+    const [checkAts, setCheckAts] = useState('all');
     const [checkLimit, setCheckLimit] = useState('');
     const [checkAllAges, setCheckAllAges] = useState(false);
 
-    const [discoverAts, setDiscoverAts] = useState(Object.keys(providers)[0] ?? '');
+    const [discoverAts, setDiscoverAts] = useState('all');
     const [discoverMaxPages, setDiscoverMaxPages] = useState('');
 
-    const [sourceKey, setSourceKey] = useState(Object.keys(sources)[0] ?? '');
+    const [sourceKey, setSourceKey] = useState('all');
+    const [openBrowser, setOpenBrowser] = useState(true);
+    const [awaitingUser, setAwaitingUser] = useState(false);
 
     const [busy, setBusy] = useState(false);
+    const selectedSource = sourceKey === 'all' ? null : sources[sourceKey];
+    const selectedNeedsBrowser = Boolean(selectedSource?.requires_browser);
+    const siteUrl = selectedSource?.site_url?.trim() ?? '';
+    const scrapingAllSources = sourceKey === 'all';
 
     // Keep the list and any open log fresh while runs are in flight.
     useEffect(() => {
@@ -77,10 +86,21 @@ export default function Index({ runs, selectedRun, providers, sources }: Props) 
             <header className="mb-6">
                 <h1 className="text-xl font-semibold text-slate-900">Scrape monitor</h1>
                 <p className="text-sm text-slate-500">
-                    Kick off scrapes and watch the Python workers as they run. The list refreshes automatically.
+                    {canInitiateScrapes
+                        ? 'Kick off scrapes and watch the Python workers as they run. The list refreshes automatically.'
+                        : 'Your feed updates from a daily scrape of each active ATS. Only admins can start a run manually.'}
                 </p>
             </header>
 
+            {!canInitiateScrapes ? (
+                <section className={`${cardClass} mb-8 space-y-1 p-4`}>
+                    <h2 className="font-semibold text-slate-900">Automatic scrapes</h2>
+                    <p className="text-sm text-slate-600">
+                        Each day, CareerSift checks every active ATS provider with your filters and adds matches to your
+                        feed. Adjust filters under Settings.
+                    </p>
+                </section>
+            ) : (
             <section className="mb-8 grid gap-4 lg:grid-cols-3">
                 <form
                     className={`${cardClass} space-y-3 p-4`}
@@ -94,13 +114,14 @@ export default function Index({ runs, selectedRun, providers, sources }: Props) 
                     }}
                 >
                     <h2 className="font-semibold text-slate-900">Check ATS boards</h2>
-                    <p className="text-xs text-slate-500">Re-scan known boards for one provider.</p>
+                    <p className="text-xs text-slate-500">Re-scan known boards for one provider or all of them.</p>
                     <select
                         className={selectClass}
                         value={checkAts}
                         onChange={(e) => setCheckAts(e.target.value)}
                         aria-label="Provider to check"
                     >
+                        <option value="all">ALL providers</option>
                         {Object.entries(providers).map(([key, label]) => (
                             <option key={key} value={key}>
                                 {label}
@@ -126,7 +147,7 @@ export default function Index({ runs, selectedRun, providers, sources }: Props) 
                         Include postings of any age
                     </label>
                     <button type="submit" disabled={busy || !checkAts} className={`${primaryButtonClass} w-full`}>
-                        Start check
+                        {checkAts === 'all' ? 'Start check (all)' : 'Start check'}
                     </button>
                 </form>
 
@@ -141,13 +162,14 @@ export default function Index({ runs, selectedRun, providers, sources }: Props) 
                     }}
                 >
                     <h2 className="font-semibold text-slate-900">Discover boards</h2>
-                    <p className="text-xs text-slate-500">Search for new company boards on one provider.</p>
+                    <p className="text-xs text-slate-500">Search for new company boards on one provider or all discoverable ones.</p>
                     <select
                         className={selectClass}
                         value={discoverAts}
                         onChange={(e) => setDiscoverAts(e.target.value)}
                         aria-label="Provider to discover"
                     >
+                        <option value="all">ALL providers</option>
                         {Object.entries(providers).map(([key, label]) => (
                             <option key={key} value={key}>
                                 {label}
@@ -164,40 +186,169 @@ export default function Index({ runs, selectedRun, providers, sources }: Props) 
                         onChange={(e) => setDiscoverMaxPages(e.target.value)}
                     />
                     <button type="submit" disabled={busy || !discoverAts} className={`${primaryButtonClass} w-full`}>
-                        Start discovery
+                        {discoverAts === 'all' ? 'Start discovery (all)' : 'Start discovery'}
                     </button>
                 </form>
 
                 <form
-                    className={`${cardClass} space-y-3 p-4`}
+                    className={`${cardClass} space-y-3 p-4 transition ${
+                        awaitingUser
+                            ? 'relative z-10 ring-4 ring-amber-400 ring-offset-2 ring-offset-amber-50 shadow-[0_0_0_9999px_rgba(15,23,42,0.45)]'
+                            : ''
+                    }`}
                     onSubmit={(e) => {
                         e.preventDefault();
-                        submit('/runs/source', { source: sourceKey });
+                        if (!scrapingAllSources && selectedNeedsBrowser && openBrowser && siteUrl && !awaitingUser) {
+                            window.open(siteUrl, '_blank', 'noopener,noreferrer');
+                            setAwaitingUser(true);
+                            return;
+                        }
+                        if (awaitingUser) {
+                            return;
+                        }
+                        submit('/runs/source', {
+                            source: sourceKey,
+                            headed: scrapingAllSources
+                                ? false
+                                : selectedNeedsBrowser
+                                  ? openBrowser
+                                  : false,
+                        });
                     }}
                 >
                     <h2 className="font-semibold text-slate-900">Scrape a source</h2>
-                    <p className="text-xs text-slate-500">Run one job source. Browser sources use the browser queue.</p>
+                    <p className="text-xs text-slate-500">
+                        Browser sources open the site home in a new tab, highlight this card, and wait for Yes before scraping.
+                        API sources fetch JSON without a window. ALL queues every source (browser ones headless).
+                    </p>
                     <select
                         className={selectClass}
                         value={sourceKey}
-                        onChange={(e) => setSourceKey(e.target.value)}
+                        disabled={awaitingUser}
+                        onChange={(e) => {
+                            setSourceKey(e.target.value);
+                            setAwaitingUser(false);
+                        }}
                         aria-label="Source to scrape"
                     >
+                        <option value="all">ALL sources</option>
                         {Object.entries(sourceGroups).map(([group, entries]) => (
                             <optgroup key={group} label={group.replace('_', ' ')}>
                                 {entries.map(([key, meta]) => (
                                     <option key={key} value={key}>
                                         {meta.name}
+                                        {meta.requires_browser ? ' (browser)' : ' (API)'}
                                     </option>
                                 ))}
                             </optgroup>
                         ))}
                     </select>
-                    <button type="submit" disabled={busy || !sourceKey} className={`${primaryButtonClass} w-full`}>
-                        Scrape source
-                    </button>
+                    {scrapingAllSources ? (
+                        <p className="text-xs text-slate-500">
+                            Queues every configured source. Browser sources run headless so they can all start without opening tabs.
+                        </p>
+                    ) : selectedNeedsBrowser ? (
+                        <>
+                            {siteUrl && (
+                                <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                                    Opens{' '}
+                                    <a
+                                        href={siteUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="font-medium text-indigo-700 underline"
+                                    >
+                                        {siteUrl}
+                                    </a>
+                                    , then asks you to confirm Yes before scraping.
+                                </p>
+                            )}
+                            <label className="flex items-start gap-2 text-sm text-slate-700">
+                                <input
+                                    type="checkbox"
+                                    className="mt-0.5 rounded border-slate-300"
+                                    checked={openBrowser}
+                                    disabled={awaitingUser}
+                                    onChange={(e) => {
+                                        setOpenBrowser(e.target.checked);
+                                        setAwaitingUser(false);
+                                    }}
+                                />
+                                <span>
+                                    Open site in a new browser tab and wait for Yes
+                                    <span className="mt-0.5 block text-xs text-slate-500">
+                                        Also runs Playwright headed locally (`php artisan queue:work
+                                        --queue=default,browser`). Docker Horizon cannot show a window.
+                                    </span>
+                                </span>
+                            </label>
+                            {awaitingUser && (
+                                <div
+                                    className="space-y-3 rounded-lg border-2 border-amber-400 bg-amber-50 p-4 text-sm text-amber-950"
+                                    role="alertdialog"
+                                    aria-labelledby="scrape-confirm-title"
+                                    aria-describedby="scrape-confirm-desc"
+                                >
+                                    <p id="scrape-confirm-title" className="font-semibold">
+                                        Confirm scrape for {selectedSource?.name ?? sourceKey}?
+                                    </p>
+                                    <p id="scrape-confirm-desc" className="text-amber-900/90">
+                                        The site tab is open. Finish cookies, login, or bot checks there, then choose Yes to start the scrape.
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                        <button
+                                            type="button"
+                                            className={`${primaryButtonClass} min-w-24`}
+                                            disabled={busy}
+                                            onClick={() => {
+                                                setAwaitingUser(false);
+                                                submit('/runs/source', {
+                                                    source: sourceKey,
+                                                    headed: true,
+                                                });
+                                            }}
+                                        >
+                                            Yes
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`${secondaryButtonClass} min-w-24`}
+                                            onClick={() => setAwaitingUser(false)}
+                                        >
+                                            No
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={secondaryButtonClass}
+                                            onClick={() => {
+                                                if (siteUrl) {
+                                                    window.open(siteUrl, '_blank', 'noopener,noreferrer');
+                                                }
+                                            }}
+                                        >
+                                            Re-open tab
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </>
+                    ) : (
+                        <p className="text-xs text-slate-500">
+                            This source uses an API — no browser window will open.
+                        </p>
+                    )}
+                    {!awaitingUser && (
+                        <button type="submit" disabled={busy || !sourceKey} className={`${primaryButtonClass} w-full`}>
+                            {scrapingAllSources
+                                ? 'Scrape all sources'
+                                : selectedNeedsBrowser && openBrowser
+                                  ? 'Open site & wait'
+                                  : 'Scrape source'}
+                        </button>
+                    )}
                 </form>
             </section>
+            )}
 
             <section className="grid gap-6 xl:grid-cols-[1fr_1fr]">
                 <div className={`${cardClass} overflow-hidden`}>

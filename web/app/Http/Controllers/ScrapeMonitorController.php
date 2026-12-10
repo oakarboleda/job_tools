@@ -14,15 +14,25 @@ class ScrapeMonitorController extends Controller
 {
     public function index(Request $request): Response
     {
-        // output_log can be large, so it is only loaded for the run being viewed.
-        $runs = ScrapeRun::query()
+        $user = $request->user();
+        abort_unless($user->is_admin, 403);
+
+        $runsQuery = ScrapeRun::query()
             ->select([
-                'id', 'type', 'target', 'status', 'triggered_by', 'items_scanned',
+                'id', 'user_id', 'type', 'target', 'status', 'triggered_by', 'items_scanned',
                 'jobs_found', 'jobs_created', 'started_at', 'finished_at',
                 'error_message', 'created_at',
             ])
+            ->where(function ($q) use ($user) {
+                $q->where('user_id', $user->id);
+                if ($user->is_admin) {
+                    $q->orWhereNull('user_id');
+                }
+            })
             ->latest('id')
-            ->limit(50)
+            ->limit(50);
+
+        $runs = $runsQuery
             ->get()
             ->map(fn (ScrapeRun $run) => $this->presentRun($run))
             ->values()
@@ -30,7 +40,15 @@ class ScrapeMonitorController extends Controller
 
         $selectedRun = null;
         if ($runId = $request->integer('run')) {
-            $run = ScrapeRun::query()->find($runId);
+            $run = ScrapeRun::query()
+                ->whereKey($runId)
+                ->where(function ($q) use ($user) {
+                    $q->where('user_id', $user->id);
+                    if ($user->is_admin) {
+                        $q->orWhereNull('user_id');
+                    }
+                })
+                ->first();
             if ($run) {
                 $selectedRun = $this->presentRun($run) + ['output_log' => $run->output_log];
             }
@@ -41,48 +59,108 @@ class ScrapeMonitorController extends Controller
             'selectedRun' => $selectedRun,
             'providers' => config('scraper.ats_providers', []),
             'sources' => config('scraper.sources', []),
+            'canInitiateScrapes' => (bool) $user->is_admin,
         ]);
     }
 
     public function atsCheck(Request $request, ScrapeDispatcher $dispatcher): RedirectResponse
     {
+        abort_unless($request->user()->is_admin, 403);
+
+        $providers = array_keys(config('scraper.ats_providers', []));
         $data = $request->validate([
-            'ats' => ['required', Rule::in(array_keys(config('scraper.ats_providers', [])))],
+            'ats' => ['required', Rule::in(array_merge(['all'], $providers))],
             'limit' => ['nullable', 'integer', 'min:1', 'max:10000'],
             'all_ages' => ['nullable', 'boolean'],
         ]);
 
-        $run = $dispatcher->dispatchAtsCheck(
-            $data['ats'],
-            'manual',
-            (bool) ($data['all_ages'] ?? false),
-            $data['limit'] ?? null,
-        );
+        $targets = $data['ats'] === 'all' ? $providers : [$data['ats']];
+        $runs = [];
+        foreach ($targets as $ats) {
+            $runs[] = $dispatcher->dispatchAtsCheck(
+                $ats,
+                'manual',
+                (bool) ($data['all_ages'] ?? false),
+                $data['limit'] ?? null,
+                null,
+                $request->user(),
+            );
+        }
 
-        return back()->with('success', "Queued ATS Check run #{$run->id} ({$data['ats']}).");
+        return back()->with('success', $this->queuedMessage('ATS Check', $runs, $data['ats']));
     }
 
     public function atsDiscovery(Request $request, ScrapeDispatcher $dispatcher): RedirectResponse
     {
+        abort_unless($request->user()->is_admin, 403);
+
+        $providers = array_keys(config('scraper.ats_providers', []));
         $data = $request->validate([
-            'ats' => ['required', Rule::in(array_keys(config('scraper.ats_providers', [])))],
+            'ats' => ['required', Rule::in(array_merge(['all'], $providers))],
             'max_pages' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        $run = $dispatcher->dispatchAtsDiscovery($data['ats'], 'manual', $data['max_pages'] ?? null);
+        $targets = $data['ats'] === 'all'
+            ? array_values(array_diff($providers, config('scraper.manual_providers', [])))
+            : [$data['ats']];
 
-        return back()->with('success', "Queued ATS Discovery run #{$run->id} ({$data['ats']}).");
+        $runs = [];
+        foreach ($targets as $ats) {
+            $runs[] = $dispatcher->dispatchAtsDiscovery($ats, 'manual', $data['max_pages'] ?? null);
+        }
+
+        return back()->with('success', $this->queuedMessage('ATS Discovery', $runs, $data['ats']));
     }
 
     public function source(Request $request, ScrapeDispatcher $dispatcher): RedirectResponse
     {
+        abort_unless($request->user()->is_admin, 403);
+
+        $sources = array_keys(config('scraper.sources', []));
         $data = $request->validate([
-            'source' => ['required', Rule::in(array_keys(config('scraper.sources', [])))],
+            'source' => ['required', Rule::in(array_merge(['all'], $sources))],
+            'headed' => ['sometimes', 'boolean'],
         ]);
 
-        $run = $dispatcher->dispatchSourceScrape($data['source'], 'manual');
+        $targets = $data['source'] === 'all' ? $sources : [$data['source']];
+        $runs = [];
+        foreach ($targets as $source) {
+            $requiresBrowser = (bool) config("scraper.sources.{$source}.requires_browser", false);
+            // Bulk "all" scrapes stay headless for browser sources unless headed is forced.
+            $headed = $requiresBrowser
+                ? ($data['source'] === 'all' ? $request->boolean('headed', false) : $request->boolean('headed', true))
+                : false;
 
-        return back()->with('success', "Queued Source Scrape run #{$run->id} ({$data['source']}).");
+            $runs[] = $dispatcher->dispatchSourceScrape($source, 'manual', $headed, $request->user());
+        }
+
+        $suffix = count($runs) === 1 && ($runs[0]->target ?? null)
+            && (bool) config("scraper.sources.{$runs[0]->target}.requires_browser", false)
+            && $request->boolean('headed', true)
+                ? ' with a visible browser'
+                : '';
+
+        return back()->with('success', $this->queuedMessage('Source Scrape', $runs, $data['source']).$suffix);
+    }
+
+    /**
+     * @param  list<ScrapeRun>  $runs
+     */
+    private function queuedMessage(string $label, array $runs, string $requested): string
+    {
+        if ($runs === []) {
+            return "No {$label} runs were queued.";
+        }
+
+        if (count($runs) === 1) {
+            $run = $runs[0];
+
+            return "Queued {$label} run #{$run->id} ({$run->target}).";
+        }
+
+        $ids = collect($runs)->pluck('id')->implode(', #');
+
+        return "Queued ".count($runs)." {$label} runs for {$requested}: #{$ids}.";
     }
 
     /**
@@ -102,6 +180,7 @@ class ScrapeMonitorController extends Controller
             'duration_seconds' => $run->durationSeconds(),
             'created_ago' => $run->created_at?->diffForHumans(),
             'error_message' => $run->error_message,
+            'is_system' => $run->user_id === null,
         ];
     }
 }

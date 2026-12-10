@@ -7,6 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
 
+import browser_base
 from config_loader import apply_ats_direct_overrides, emit_result_json, filter_job_posts, load_config
 from models import JobPost
 from sources import load_all_sources
@@ -21,6 +22,26 @@ USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+# Sites behind Akamai/StepStone (e.g. Totaljobs) often reject Chromium's
+# headless HTTP/2 fingerprint with net::ERR_HTTP2_PROTOCOL_ERROR.
+CHROMIUM_LAUNCH_ARGS = [
+    "--disable-blink-features=AutomationControlled",
+    "--disable-http2",
+    "--disable-quic",
+]
+BROWSER_CONTEXT_DEFAULTS = {
+    "user_agent": USER_AGENT,
+    "locale": "en-GB",
+    "timezone_id": "Europe/London",
+    "viewport": {"width": 1280, "height": 860},
+    "extra_http_headers": {
+        # Omit HeadlessChrome from client hints — that token alone triggers many WAFs.
+        "sec-ch-ua": '"Chromium";v="131", "Not_A Brand";v="24"',
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": '"macOS"',
+        "accept-language": "en-GB,en;q=0.9",
+    },
+}
 
 AUTH_PORTALS = [
     ("BeBee US", "https://www.bebee.com/"),
@@ -61,9 +82,8 @@ def run_interactive_login():
         context = p.chromium.launch_persistent_context(
             user_data_dir=str(PROFILE_DIR),
             headless=False,
-            user_agent=USER_AGENT,
-            viewport={"width": 1280, "height": 860},
-            args=["--disable-blink-features=AutomationControlled"],
+            args=CHROMIUM_LAUNCH_ARGS,
+            **BROWSER_CONTEXT_DEFAULTS,
         )
         for idx, (name, url) in enumerate(AUTH_PORTALS):
             page = context.pages[0] if idx == 0 and context.pages else context.new_page()
@@ -141,6 +161,9 @@ def main():
 
     config = load_config(args.config)
     apply_ats_direct_overrides(config)
+    browser_base.WAIT_FOR_USER = bool(args.headed)
+    if browser_base.WAIT_FOR_USER:
+        print("Headed mode: will highlight the page and wait for Yes before scraping.")
 
     if args.sources:
         requested = {s.strip().lower() for s in args.sources if s.strip()}
@@ -189,8 +212,8 @@ def main():
                 auth_context = p.chromium.launch_persistent_context(
                     user_data_dir=str(PROFILE_DIR),
                     headless=not args.headed,
-                    user_agent=USER_AGENT,
-                    args=["--disable-blink-features=AutomationControlled"],
+                    args=CHROMIUM_LAUNCH_ARGS,
+                    **BROWSER_CONTEXT_DEFAULTS,
                 )
                 try:
                     for mod in auth_browser_sources:
@@ -206,8 +229,11 @@ def main():
                     auth_context.close()
 
             if public_browser_sources:
-                browser = p.chromium.launch(headless=not args.headed)
-                public_context = browser.new_context(user_agent=USER_AGENT)
+                browser = p.chromium.launch(
+                    headless=not args.headed,
+                    args=CHROMIUM_LAUNCH_ARGS,
+                )
+                public_context = browser.new_context(**BROWSER_CONTEXT_DEFAULTS)
                 try:
                     for mod in public_browser_sources:
                         print(f"[WEB] Running {mod.SOURCE_NAME}...")

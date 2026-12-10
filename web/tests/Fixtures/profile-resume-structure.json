@@ -1,0 +1,14 @@
+{
+    "contact": {
+        "firstName": "Ada",
+        "lastName": "Lovelace",
+        "email": "ada@example.org"
+    },
+    "jobTitles": [{"id": "title-1", "jobTitle": "Software engineer"}],
+    "keywords": [{"id": "keyword-1", "primaryKeyword": "Reporting"}],
+    "skills": [{"skillId": "skill-1", "skill": "PHP"}],
+    "employment": [{"employerId": "role-1", "company": "Analytical Engines", "originalTitle": "Software engineer", "start": "2022"}],
+    "bullets": [{"bulletId": "bullet-1", "employerId": "role-1", "existingBullet": "Built a PHP reporting tool."}],
+    "bulletKeywords": [{"bulletId": "bullet-1", "keywordId": "keyword-1"}],
+    "summaries": [{"summaryId": "summary-1", "summary": "Software engineer with reporting experience."}]
+}

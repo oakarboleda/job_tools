@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ScrapeRun;
 use App\Models\ScraperSetting;
+use App\Models\User;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
@@ -33,7 +34,10 @@ class PythonRunner
         $outputPath = "{$runsDir}/{$prefix}_output.json";
         $inputPath = $inputPayload !== null ? "{$runsDir}/{$prefix}_input.json" : null;
 
-        File::put($configPath, json_encode(ScraperSetting::current()->toPythonConfig(), JSON_PRETTY_PRINT));
+        $owner = $run->user_id ? User::query()->find($run->user_id) : null;
+        $settings = $owner ? ScraperSetting::forUser($owner) : ScraperSetting::systemDefaults();
+
+        File::put($configPath, json_encode($settings->toPythonConfig(), JSON_PRETTY_PRINT));
 
         if ($inputPath !== null) {
             File::put($inputPath, json_encode($inputPayload, JSON_PRETTY_PRINT));

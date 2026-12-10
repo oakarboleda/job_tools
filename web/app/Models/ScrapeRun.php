@@ -3,12 +3,15 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ScrapeRun extends Model
 {
     public const TYPE_DISCOVER_ATS = 'discover_ats';
     public const TYPE_CHECK_ATS = 'check_ats';
     public const TYPE_AGGREGATE_SOURCE = 'aggregate_source';
+    public const TYPE_WATCH_COMMON_CRAWL_INDEX = 'watch_common_crawl_index';
+
 
     public const STATUS_QUEUED = 'queued';
     public const STATUS_RUNNING = 'running';
@@ -16,6 +19,7 @@ class ScrapeRun extends Model
     public const STATUS_FAILED = 'failed';
 
     protected $fillable = [
+        'user_id',
         'type',
         'target',
         'status',
@@ -28,6 +32,11 @@ class ScrapeRun extends Model
         'output_log',
         'error_message',
     ];
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
 
     protected function casts(): array
     {

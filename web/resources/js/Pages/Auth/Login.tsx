@@ -11,8 +11,8 @@ type LoginForm = {
 
 export default function Login() {
     const form = useForm<LoginForm>({
-        email: 'admin@example.com',
-        password: 'roswell',
+        email: '',
+        password: '',
         remember: true,
     });
 
@@ -76,6 +76,12 @@ export default function Login() {
                     {form.processing ? 'Signing in…' : 'Log in'}
                 </button>
             </form>
+
+            <div className="mt-6 space-y-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                <p className="font-medium text-slate-700">Seeded accounts</p>
+                <p>Admin (Horizon): <code>admin@example.com</code> / <code>roswell</code></p>
+                <p>Test (no Horizon): <code>test@example.com</code> / <code>roswell</code></p>
+            </div>
 
             <p className="mt-6 text-center text-sm text-slate-500">
                 New here?{' '}

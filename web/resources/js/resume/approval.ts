@@ -6,6 +6,16 @@ const APPROVED_VALUES = new Set([
   "true",
 ]);
 
+/** Status values that keep a row in the library but hide it from résumé prep. */
+const HIDDEN_VALUES = new Set([
+  "hidden",
+  "hide",
+  "archived",
+  "do not use",
+  "dont use",
+  "don't use",
+]);
+
 /**
  * Fail-closed approval check.
  * "Review", "Draft", "Source-supported", "Approval pending", "Not approved",
@@ -16,6 +26,14 @@ export function isApproved(value: string | undefined | null): boolean {
   const normalized = value.trim().toLowerCase();
   if (!normalized) return false;
   return APPROVED_VALUES.has(normalized);
+}
+
+/** True when the row should stay stored but stay out of résumé selection. */
+export function isHidden(value: string | undefined | null): boolean {
+  if (value == null) return false;
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) return false;
+  return HIDDEN_VALUES.has(normalized);
 }
 
 export function requireApproved(value: string | undefined | null, label: string): void {

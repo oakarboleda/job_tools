@@ -2,12 +2,30 @@ export type AuthUser = {
     id: number;
     name: string;
     email: string;
+    is_admin?: boolean;
 };
 
 export type SharedProps = {
     name: string;
-    auth: { user: AuthUser | null };
+    auth: {
+        user: AuthUser | null;
+        can?: {
+            viewHorizon?: boolean;
+            startFirstAtsScrape?: boolean;
+        };
+    };
     flash: { success: string | null; extension_token?: string | null };
+};
+
+export type FirstScrapeProgress = {
+    total: number;
+    completed: number;
+    running: number;
+    queued: number;
+    failed: number;
+    percent: number;
+    done: boolean;
+    jobs_found: number;
 };
 
 export type Option = {
@@ -64,6 +82,12 @@ export type JobStats = {
 
 export type ApplicationStatus = 'saved' | 'applied' | 'interviewing' | 'offer' | 'rejected' | 'dismissed';
 
+export type TrackerColumn = {
+    id: number;
+    name: string;
+    position: number;
+};
+
 export type Application = {
     id: number;
     status: ApplicationStatus | string;
@@ -72,6 +96,7 @@ export type Application = {
     resume_version?: string | null;
     resume_url?: string | null;
     applied_at: string | null;
+    cells?: Record<string, string | null>;
     job: {
         id: number;
         title: string;
@@ -130,11 +155,15 @@ export type SourceOption = {
 export type SourceGroupKey = 'api' | 'public_browser' | 'auth_browser';
 
 export type SettingsForm = {
-    remote_only: boolean;
-    usa_only: boolean;
+    location_code: string;
+    work_arrangements: string[];
+    remote_only?: boolean;
+    usa_only?: boolean;
+    preferred_state?: string | null;
     max_post_age_days: number;
     max_workers: number;
-    title_include_regex: string;
-    title_exclude_regex: string;
+    search_keywords: string[];
+    title_include_keywords: string[];
+    title_exclude_keywords: string[];
     enabled_sources: string[];
 };

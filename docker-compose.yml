@@ -18,6 +18,14 @@ x-laravel-env: &laravel-env
   SCRAPER_PYTHON_BIN: /app/scraper/.venv/bin/python
   SCRAPER_PATH: /app/scraper
 
+# Live-mount host ./web (uses host vendor/node_modules — run composer/npm install in web/).
+x-web-volumes: &web-volumes
+  - ./web:/app/web
+  - profile_resumes:/app/web/storage/app/profile-resumes
+  - scraper_runs:/app/web/storage/app/scraper-runs
+  - ./scraper/data:/app/scraper/data
+  - ./scraper/.pw_profile:/app/scraper/.pw_profile
+
 services:
   app:
     build:
@@ -30,9 +38,7 @@ services:
       - ./web/.env
     environment:
       <<: *laravel-env
-    volumes:
-      - scraper_runs:/app/web/storage/app/scraper-runs
-      - ./scraper/data:/app/scraper/data
+    volumes: *web-volumes
     depends_on:
       postgres:
         condition: service_healthy
@@ -48,10 +54,7 @@ services:
       - ./web/.env
     environment:
       <<: *laravel-env
-    volumes:
-      - scraper_runs:/app/web/storage/app/scraper-runs
-      - ./scraper/data:/app/scraper/data
-      - ./scraper/.pw_profile:/app/scraper/.pw_profile
+    volumes: *web-volumes
     shm_size: "1gb"
     depends_on:
       app:
@@ -69,9 +72,7 @@ services:
       - ./web/.env
     environment:
       <<: *laravel-env
-    volumes:
-      - scraper_runs:/app/web/storage/app/scraper-runs
-      - ./scraper/data:/app/scraper/data
+    volumes: *web-volumes
     depends_on:
       app:
         condition: service_started
@@ -113,3 +114,4 @@ volumes:
     # Remove this `name:` line to start with a fresh careersift_pg_data volume.
     name: jobscraper_pg_data
   scraper_runs:
+  profile_resumes:

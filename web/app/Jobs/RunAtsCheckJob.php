@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\AtsBoard;
 use App\Models\ScrapeRun;
+use App\Models\UserJobMatch;
 use App\Services\JobIngestionService;
 use App\Services\PythonRunner;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -34,8 +35,11 @@ class RunAtsCheckJob implements ShouldQueue
      */
     public function middleware(): array
     {
+        $run = ScrapeRun::query()->find($this->scrapeRunId);
+        $ownerKey = $run?->user_id ? ":u{$run->user_id}" : '';
+
         return [
-            (new WithoutOverlapping("check_ats:{$this->ats}"))->dontRelease(),
+            (new WithoutOverlapping("check_ats:{$this->ats}{$ownerKey}"))->dontRelease(),
         ];
     }
 
@@ -88,12 +92,20 @@ class RunAtsCheckJob implements ShouldQueue
             inputPayload: $inputPayload,
             inputFlag: '--input',
             onSuccess: function (string $outputPath, ?array $summary, string $log) use ($run, $ingestion, $runner, $boards) {
-                $stats = ['jobs_found' => 0, 'jobs_created' => 0];
+                $stats = ['jobs_found' => 0, 'jobs_created' => 0, 'posting_ids' => []];
                 if (is_file($outputPath)) {
                     $decoded = json_decode((string) file_get_contents($outputPath), true);
                     if (is_array($decoded)) {
                         $stats = $ingestion->ingestAtsMatchesPayload($decoded, $this->ats);
                     }
+                }
+
+                if ($run->user_id) {
+                    UserJobMatch::recordForUser(
+                        (int) $run->user_id,
+                        $stats['posting_ids'] ?? [],
+                        $run->id,
+                    );
                 }
 
                 AtsBoard::query()

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class JobPosting extends Model
@@ -54,6 +55,18 @@ class JobPosting extends Model
     public function applications(): HasMany
     {
         return $this->hasMany(JobApplication::class);
+    }
+
+    public function matches(): HasMany
+    {
+        return $this->hasMany(UserJobMatch::class);
+    }
+
+    public function matchedUsers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'user_job_matches')
+            ->withPivot(['scrape_run_id', 'first_matched_at', 'last_matched_at'])
+            ->withTimestamps();
     }
 
     public static function hashUrl(string $url): string

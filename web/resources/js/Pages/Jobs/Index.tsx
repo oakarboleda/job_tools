@@ -1,5 +1,6 @@
-import { router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import FirstScrapeSetupModal from '../../Components/FirstScrapeSetupModal';
 import Pagination from '../../Components/Pagination';
 import { formatDateTime, timeAgo } from '../../Components/format';
 import {
@@ -11,7 +12,9 @@ import {
     selectClass,
 } from '../../Components/styles';
 import AppLayout from '../../Layouts/AppLayout';
-import type { JobDetail, JobFilters, JobStats, JobSummary, Option, Paginated } from '../../types';
+import type { JobDetail, JobFilters, JobStats, JobSummary, Option, Paginated, SharedProps } from '../../types';
+
+const FIRST_SCRAPE_MODAL_KEY = 'careersift:first-scrape-modal-dismissed';
 
 type Props = {
     filters: JobFilters;
@@ -55,7 +58,37 @@ export default function Index({
     selectedStatus,
     statuses,
 }: Props) {
+    const { auth } = usePage<SharedProps>().props;
+    const isAdmin = Boolean(auth.user?.is_admin);
+    const canStartFirstAtsScrape = Boolean(auth.can?.startFirstAtsScrape);
     const [search, setSearch] = useState(filters.search);
+    const [showFirstScrapeModal, setShowFirstScrapeModal] = useState(false);
+
+    useEffect(() => {
+        if (!canStartFirstAtsScrape) {
+            setShowFirstScrapeModal(false);
+            return;
+        }
+
+        try {
+            if (window.sessionStorage.getItem(FIRST_SCRAPE_MODAL_KEY) === '1') {
+                return;
+            }
+        } catch {
+            // sessionStorage may be unavailable; still show the modal.
+        }
+
+        setShowFirstScrapeModal(true);
+    }, [canStartFirstAtsScrape]);
+
+    const dismissFirstScrapeModal = () => {
+        try {
+            window.sessionStorage.setItem(FIRST_SCRAPE_MODAL_KEY, '1');
+        } catch {
+            // Ignore storage failures.
+        }
+        setShowFirstScrapeModal(false);
+    };
 
     // `job` keeps the detail drawer open while filters change; pass undefined to close it.
     const visit = (next: Partial<JobFilters>, job?: number) => {
@@ -114,6 +147,34 @@ export default function Index({
 
     return (
         <AppLayout title="Job Feed">
+            <FirstScrapeSetupModal open={showFirstScrapeModal} onDismiss={dismissFirstScrapeModal} />
+
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-slate-500">
+                    Browse jobs already found by scrapes. Change what gets collected on{' '}
+                    <Link href="/settings" className="font-medium text-indigo-600 hover:text-indigo-500">
+                        Scraper Filter
+                    </Link>
+                    .
+                </p>
+                {canStartFirstAtsScrape && !showFirstScrapeModal && (
+                    <button
+                        type="button"
+                        className={secondaryButtonClass}
+                        onClick={() => {
+                            try {
+                                window.sessionStorage.removeItem(FIRST_SCRAPE_MODAL_KEY);
+                            } catch {
+                                // Ignore storage failures.
+                            }
+                            setShowFirstScrapeModal(true);
+                        }}
+                    >
+                        Start first ATS scrape
+                    </button>
+                )}
+            </div>
+
             <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 {[
                     { label: 'Active jobs', value: stats.active_jobs },
@@ -130,6 +191,8 @@ export default function Index({
 
             <div className="mt-6 grid gap-6 lg:grid-cols-[18rem_1fr]">
                 <aside className={`${cardClass} h-fit space-y-4 p-4`}>
+                    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Browse filters</p>
+
                     <div>
                         <label htmlFor="search" className="mb-1 block text-xs font-medium text-slate-600">
                             Search
@@ -239,7 +302,7 @@ export default function Index({
                     </div>
 
                     <button type="button" onClick={resetFilters} className={`${secondaryButtonClass} w-full`}>
-                        Reset filters
+                        Reset browse filters
                     </button>
                 </aside>
 
@@ -249,9 +312,25 @@ export default function Index({
                     </div>
 
                     {jobs.data.length === 0 && (
-                        <div className={`${cardClass} p-10 text-center text-sm text-slate-500`}>
-                            No jobs match these filters yet. Try widening the posted window or run a scrape from the
-                            Scrape Monitor.
+                        <div className={`${cardClass} space-y-3 p-10 text-center text-sm text-slate-500`}>
+                            <p>No jobs match these browse filters yet.</p>
+                            <p>
+                                Set what to collect on{' '}
+                                <Link href="/settings" className="font-medium text-indigo-600 hover:text-indigo-500">
+                                    Scraper Filter
+                                </Link>
+                                {isAdmin ? (
+                                    <>
+                                        , then run a scrape from the{' '}
+                                        <Link href="/runs" className="font-medium text-indigo-600 hover:text-indigo-500">
+                                            Scrape Monitor
+                                        </Link>
+                                    </>
+                                ) : (
+                                    '. Matching jobs appear after the daily ATS scrape'
+                                )}
+                                .
+                            </p>
                         </div>
                     )}
 
@@ -350,6 +429,10 @@ export default function Index({
                                 <a href={selectedJob.url} target="_blank" rel="noreferrer" className={primaryButtonClass}>
                                     Open posting ↗
                                 </a>
+                                <button type="button" className={secondaryButtonClass}
+                                    onClick={() => router.post(`/jobs/${selectedJob.id}/resume`)}>
+                                    Prepare résumé
+                                </button>
                                 {selectedStatus === 'applied' && (
                                     <span className="inline-flex items-center rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
                                         Applied

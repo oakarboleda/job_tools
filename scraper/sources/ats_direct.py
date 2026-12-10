@@ -105,6 +105,63 @@ MAX_POST_AGE_DAYS = 3
 MAX_WORKERS = 20
 REMOTE_ONLY = True  # Set True to drop hybrid/on-site roles and keep only Remote roles
 USA_ONLY = True     # Set True to drop non-US roles and keep only US-eligible roles
+PREFERRED_STATE = ""  # Optional 2-letter US state code; empty means any US location
+WORK_ARRANGEMENTS = ["Remote"]  # Allowed modes: Remote, Hybrid, On-site
+
+US_STATE_NAMES = {
+    "AL": "alabama",
+    "AK": "alaska",
+    "AZ": "arizona",
+    "AR": "arkansas",
+    "CA": "california",
+    "CO": "colorado",
+    "CT": "connecticut",
+    "DE": "delaware",
+    "DC": "district of columbia",
+    "FL": "florida",
+    "GA": "georgia",
+    "HI": "hawaii",
+    "ID": "idaho",
+    "IL": "illinois",
+    "IN": "indiana",
+    "IA": "iowa",
+    "KS": "kansas",
+    "KY": "kentucky",
+    "LA": "louisiana",
+    "ME": "maine",
+    "MD": "maryland",
+    "MA": "massachusetts",
+    "MI": "michigan",
+    "MN": "minnesota",
+    "MS": "mississippi",
+    "MO": "missouri",
+    "MT": "montana",
+    "NE": "nebraska",
+    "NV": "nevada",
+    "NH": "new hampshire",
+    "NJ": "new jersey",
+    "NM": "new mexico",
+    "NY": "new york",
+    "NC": "north carolina",
+    "ND": "north dakota",
+    "OH": "ohio",
+    "OK": "oklahoma",
+    "OR": "oregon",
+    "PA": "pennsylvania",
+    "RI": "rhode island",
+    "SC": "south carolina",
+    "SD": "south dakota",
+    "TN": "tennessee",
+    "TX": "texas",
+    "UT": "utah",
+    "VT": "vermont",
+    "VA": "virginia",
+    "WA": "washington",
+    "WV": "west virginia",
+    "WI": "wisconsin",
+    "WY": "wyoming",
+}
+SEARCH_KEYWORDS: list[str] = []
 
 TITLE_INCLUDE_RE = re.compile(
     r"\b(software|full[- ]?stack|back[- ]?end|front[- ]?end|platform|systems|infrastructure|distributed|web|product|staff|principal|founding)\b.*\b(engineer|developer|architect)\b"
@@ -167,7 +224,15 @@ def _matches_role_filter(title: str) -> bool:
         return False
     if TITLE_EXCLUDE_RE.search(title):
         return False
+    # None means "no include filter" (allow any title not excluded).
+    if TITLE_INCLUDE_RE is None:
+        return True
     return bool(TITLE_INCLUDE_RE.search(title))
+
+
+def _search_queries(fallback: str = "software engineer") -> list[str]:
+    keywords = [k.strip() for k in SEARCH_KEYWORDS if isinstance(k, str) and k.strip()]
+    return keywords if keywords else [fallback]
 
 
 def _infer_work_mode(location: str, is_remote: bool | None = None) -> str:
@@ -181,6 +246,48 @@ def _infer_work_mode(location: str, is_remote: bool | None = None) -> str:
     return "On-site" if location else ""
 
 
+def _matches_work_arrangement(work_arrangement: str, is_remote: bool | None = None) -> bool:
+    """Keep jobs whose inferred work mode is in WORK_ARRANGEMENTS."""
+    allowed = {item.strip().lower() for item in WORK_ARRANGEMENTS if isinstance(item, str) and item.strip()}
+    if not allowed:
+        return True
+
+    mode = _infer_work_mode(work_arrangement or "", is_remote).lower()
+    if not mode and is_remote is True:
+        mode = "remote"
+    if not mode:
+        # Unknown arrangement: keep only when every mode is allowed.
+        return allowed >= {"remote", "hybrid", "on-site"}
+    return mode in allowed
+
+
+def _matches_preferred_state(location: str, is_remote: bool | None = None) -> bool:
+    """When PREFERRED_STATE is set, require that state (or Remote US when Remote is allowed)."""
+    state = (PREFERRED_STATE or "").strip().upper()
+    if not state:
+        return True
+
+    loc = (location or "").strip()
+    mode = _infer_work_mode(loc, is_remote)
+    if mode == "Remote" and "remote" in {item.strip().lower() for item in WORK_ARRANGEMENTS}:
+        # Remote US roles are kept for a preferred state filter.
+        return True
+
+    if not loc:
+        return False
+
+    # Match ", CA" / " CA " / trailing state codes and full state names.
+    code_re = re.compile(rf"(?:^|[\s,(/]){re.escape(state)}(?:$|[\s,)/])", re.IGNORECASE)
+    if code_re.search(loc):
+        return True
+
+    name = US_STATE_NAMES.get(state, "")
+    if name and re.search(rf"\b{re.escape(name)}\b", loc, re.IGNORECASE):
+        return True
+
+    return False
+
+
 def _is_us_eligible(location: str, country_code: str = "", is_remote: bool | None = None) -> bool:
     """Applies REMOTE_ONLY and (when enabled) USA_ONLY location eligibility checks."""
     loc = (location or "").strip()
@@ -188,6 +295,10 @@ def _is_us_eligible(location: str, country_code: str = "", is_remote: bool | Non
 
     work_mode = _infer_work_mode(loc, is_remote)
     if REMOTE_ONLY and work_mode != "Remote":
+        return False
+    if WORK_ARRANGEMENTS and not _matches_work_arrangement(work_mode, is_remote=is_remote):
+        return False
+    if not _matches_preferred_state(loc, is_remote=is_remote):
         return False
 
     if not USA_ONLY:
@@ -406,53 +517,57 @@ def _fetch_lever_board(session: requests.Session, board: dict, seen_urls: set[st
 
 def _fetch_smartrecruiters_board(session: requests.Session, board: dict, seen_urls: set[str], cutoff: datetime) -> list[JobPost]:
     slug = board["slug"]
-    r = session.get(
-        f"https://api.smartrecruiters.com/v1/companies/{slug}/postings",
-        params={"limit": 50, "q": "software engineer", "country": "us"},
-        timeout=15,
-    )
-    if r.status_code != 200:
-        return []
-
     posts: list[JobPost] = []
-    for j in r.json().get("content", []):
-        job_id = str(j.get("id") or "")
-        url = f"https://jobs.smartrecruiters.com/{slug}/{job_id}" if job_id else ""
-        title = j.get("name") or ""
-        released = j.get("releasedDate") or ""
-        loc = j.get("location") or {}
-        country = loc.get("country") or ""
-        is_remote = loc.get("remote")
-        location = ", ".join(filter(None, [loc.get("city", ""), loc.get("region", ""), country]))
+    local_seen = set(seen_urls)
 
-        if (
-            not url
-            or url in seen_urls
-            or not _matches_role_filter(title)
-            or not _is_recent(released, cutoff)
-            or not _is_us_eligible(location, country_code=country, is_remote=is_remote)
-        ):
+    for query in _search_queries():
+        r = session.get(
+            f"https://api.smartrecruiters.com/v1/companies/{slug}/postings",
+            params={"limit": 50, "q": query, "country": "us"},
+            timeout=15,
+        )
+        if r.status_code != 200:
             continue
 
-        company_name = (j.get("company") or {}).get("name") or slug
-        exp_level = (j.get("experienceLevel") or {}).get("label") or ""
-        emp_type = (j.get("typeOfEmployment") or {}).get("label") or ""
+        for j in r.json().get("content", []):
+            job_id = str(j.get("id") or "")
+            url = f"https://jobs.smartrecruiters.com/{slug}/{job_id}" if job_id else ""
+            title = j.get("name") or ""
+            released = j.get("releasedDate") or ""
+            loc = j.get("location") or {}
+            country = loc.get("country") or ""
+            is_remote = loc.get("remote")
+            location = ", ".join(filter(None, [loc.get("city", ""), loc.get("region", ""), country]))
 
-        posts.append(
-            JobPost(
-                source="SmartRecruiters Direct",
-                external_id=f"sr:{job_id}",
-                title=title,
-                company=company_name,
-                url=url,
-                location=location,
-                work_arrangement=_infer_work_mode(location, is_remote),
-                seniority=exp_level,
-                employment_type=emp_type,
-                posted_at=_format_iso(released),
-                tags=(j.get("department") or {}).get("label") or "",
+            if (
+                not url
+                or url in local_seen
+                or not _matches_role_filter(title)
+                or not _is_recent(released, cutoff)
+                or not _is_us_eligible(location, country_code=country, is_remote=is_remote)
+            ):
+                continue
+
+            local_seen.add(url)
+            company_name = (j.get("company") or {}).get("name") or slug
+            exp_level = (j.get("experienceLevel") or {}).get("label") or ""
+            emp_type = (j.get("typeOfEmployment") or {}).get("label") or ""
+
+            posts.append(
+                JobPost(
+                    source="SmartRecruiters Direct",
+                    external_id=f"sr:{job_id}",
+                    title=title,
+                    company=company_name,
+                    url=url,
+                    location=location,
+                    work_arrangement=_infer_work_mode(location, is_remote),
+                    seniority=exp_level,
+                    employment_type=emp_type,
+                    posted_at=_format_iso(released),
+                    tags=(j.get("department") or {}).get("label") or "",
+                )
             )
-        )
     return posts
 
 
@@ -938,7 +1053,8 @@ def _fetch_icims_board(session: requests.Session, board: dict, seen_urls: set[st
     posts: list[JobPost] = []
 
     days = max(1, int((datetime.now(timezone.utc) - cutoff).total_seconds() // 86400) + 1)
-    jobs = fetch_icims_jobs(slug, roles=None, days=days, max_pages=_ICIMS_MAX_PAGES, session=session)
+    roles = _search_queries()
+    jobs = fetch_icims_jobs(slug, roles=roles, days=days, max_pages=_ICIMS_MAX_PAGES, session=session)
 
     for job in jobs:
         url = job["url"]
@@ -1425,45 +1541,49 @@ def _fetch_workday_board(session: requests.Session, board: dict, seen_urls: set[
     base_host = f"https://{tenant}.{wd_instance}.myworkdayjobs.com"
     api_url = f"{base_host}/wday/cxs/{tenant}/{site_id}/jobs"
 
-    r = session.post(
-        api_url,
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
-        json={"limit": 20, "offset": 0, "searchText": "software engineer"},
-        timeout=15,
-    )
-    if r.status_code != 200:
-        return []
-
     posts: list[JobPost] = []
-    for j in r.json().get("jobPostings", []):
-        ext_path = j.get("externalPath") or ""
-        url = f"{base_host}/{site_id}{ext_path}" if ext_path else ""
-        title = j.get("title") or ""
-        posted_on = j.get("postedOn") or ""
-        location = j.get("locationsText") or ""
+    local_seen = set(seen_urls)
 
-        if (
-            not url
-            or url in seen_urls
-            or not _matches_role_filter(title)
-            or not _is_recent(posted_on, cutoff)
-            or not _is_us_eligible(location)
-        ):
+    for query in _search_queries():
+        r = session.post(
+            api_url,
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            json={"limit": 20, "offset": 0, "searchText": query},
+            timeout=15,
+        )
+        if r.status_code != 200:
             continue
 
-        req_id = (j.get("bulletFields") or [""])[0]
-        posts.append(
-            JobPost(
-                source="Workday Direct",
-                external_id=f"wd:{tenant}:{req_id}" if req_id else "",
-                title=title,
-                company=tenant,
-                url=url,
-                location=location,
-                work_arrangement=_infer_work_mode(location),
-                posted_at=posted_on,
+        for j in r.json().get("jobPostings", []):
+            ext_path = j.get("externalPath") or ""
+            url = f"{base_host}/{site_id}{ext_path}" if ext_path else ""
+            title = j.get("title") or ""
+            posted_on = j.get("postedOn") or ""
+            location = j.get("locationsText") or ""
+
+            if (
+                not url
+                or url in local_seen
+                or not _matches_role_filter(title)
+                or not _is_recent(posted_on, cutoff)
+                or not _is_us_eligible(location)
+            ):
+                continue
+
+            local_seen.add(url)
+            req_id = (j.get("bulletFields") or [""])[0]
+            posts.append(
+                JobPost(
+                    source="Workday Direct",
+                    external_id=f"wd:{tenant}:{req_id}" if req_id else "",
+                    title=title,
+                    company=tenant,
+                    url=url,
+                    location=location,
+                    work_arrangement=_infer_work_mode(location),
+                    posted_at=posted_on,
+                )
             )
-        )
     return posts
 
 
@@ -1742,7 +1862,8 @@ def _fetch_talentbrew_board(
     days = max(1, int((datetime.now(timezone.utc) - cutoff).total_seconds() // 86400) + 1)
 
     posts: list[JobPost] = []
-    for job in fetch_talentbrew_jobs(base_url, roles=None, days=days, session=session):
+    roles = _search_queries()
+    for job in fetch_talentbrew_jobs(base_url, roles=roles, days=days, session=session):
         url = job["url"]
         title = job["title"]
         location = job["location"]

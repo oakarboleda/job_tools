@@ -15,13 +15,13 @@ class JobIngestionService
      * Ingest a check_ats_matches.py JSON payload ({ boards: [{ ats, slug, jobs: [...] }] }).
      *
      * @param  array<string, mixed>  $payload
-     * @return array{jobs_found: int, jobs_created: int}
+     * @return array{jobs_found: int, jobs_created: int, posting_ids: list<int>}
      */
     public function ingestAtsMatchesPayload(array $payload, ?string $defaultAts = null): array
     {
         $boards = $payload['boards'] ?? [];
         if (! is_array($boards) || $boards === []) {
-            return ['jobs_found' => 0, 'jobs_created' => 0];
+            return ['jobs_found' => 0, 'jobs_created' => 0, 'posting_ids' => []];
         }
 
         // Preload matching AtsBoard IDs keyed by "ats::slug"
@@ -99,13 +99,13 @@ class JobIngestionService
      * Ingest a main.py JSON payload ({ jobs: [JobPost...] }).
      *
      * @param  array<string, mixed>  $payload
-     * @return array{jobs_found: int, jobs_created: int}
+     * @return array{jobs_found: int, jobs_created: int, posting_ids: list<int>}
      */
     public function ingestSourceJobsPayload(array $payload): array
     {
         $jobs = $payload['jobs'] ?? [];
         if (! is_array($jobs) || $jobs === []) {
-            return ['jobs_found' => 0, 'jobs_created' => 0];
+            return ['jobs_found' => 0, 'jobs_created' => 0, 'posting_ids' => []];
         }
 
         $items = [];
@@ -141,13 +141,14 @@ class JobIngestionService
      * Deduplicate and upsert normalized job rows using shared identity rules.
      *
      * @param  array<int, array<string, mixed>>  $items
-     * @return array{jobs_found: int, jobs_created: int}
+     * @return array{jobs_found: int, jobs_created: int, posting_ids: list<int>}
      */
     public function ingestNormalizedJobs(array $items): array
     {
         $seenHashes = [];
         $jobsFound = 0;
         $jobsCreated = 0;
+        $postingIds = [];
 
         foreach ($items as $item) {
             $url = trim((string) ($item['url'] ?? ''));
@@ -190,6 +191,10 @@ class JobIngestionService
                 $jobsCreated++;
             }
 
+            if ($resolved['posting']) {
+                $postingIds[] = (int) $resolved['posting']->id;
+            }
+
             if ($resolved['posting'] && isset($item['posted_at'])) {
                 $postedAt = $this->parseDate($item['posted_at']);
                 if ($postedAt && ! $resolved['posting']->posted_at) {
@@ -210,6 +215,7 @@ class JobIngestionService
         return [
             'jobs_found' => $jobsFound,
             'jobs_created' => $jobsCreated,
+            'posting_ids' => array_values(array_unique($postingIds)),
         ];
     }
 
