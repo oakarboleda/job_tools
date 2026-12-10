@@ -139,6 +139,20 @@ class ScrapeControlTest extends TestCase
         Queue::assertPushed(RunAtsCheckJob::class);
     }
 
+    public function test_ats_check_all_queues_every_provider(): void
+    {
+        Queue::fake();
+        $user = User::factory()->admin()->create();
+        $providers = array_keys(config('scraper.ats_providers'));
+
+        $this->actingAs($user)
+            ->post('/runs/ats-check', ['ats' => 'all'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        Queue::assertPushed(RunAtsCheckJob::class, count($providers));
+    }
+
     public function test_non_admin_cannot_queue_ats_check(): void
     {
         Queue::fake();
@@ -175,6 +189,22 @@ class ScrapeControlTest extends TestCase
         Queue::assertPushed(RunAtsDiscoveryJob::class);
     }
 
+    public function test_discovery_all_queues_discoverable_providers(): void
+    {
+        Queue::fake();
+        $user = User::factory()->admin()->create();
+        $discoverable = array_values(array_diff(
+            array_keys(config('scraper.ats_providers')),
+            config('scraper.manual_providers', []),
+        ));
+
+        $this->actingAs($user)
+            ->post('/runs/ats-discovery', ['ats' => 'all'])
+            ->assertRedirect();
+
+        Queue::assertPushed(RunAtsDiscoveryJob::class, count($discoverable));
+    }
+
     public function test_non_admin_cannot_queue_discovery(): void
     {
         Queue::fake();
@@ -198,6 +228,19 @@ class ScrapeControlTest extends TestCase
             ->assertRedirect();
 
         Queue::assertPushed(RunSourceScrapeJob::class);
+    }
+
+    public function test_source_scrape_all_queues_every_source(): void
+    {
+        Queue::fake();
+        $user = User::factory()->admin()->create();
+        $sources = array_keys(config('scraper.sources'));
+
+        $this->actingAs($user)
+            ->post('/runs/source', ['source' => 'all'])
+            ->assertRedirect();
+
+        Queue::assertPushed(RunSourceScrapeJob::class, count($sources));
     }
 
     public function test_non_admin_cannot_queue_source_scrape(): void

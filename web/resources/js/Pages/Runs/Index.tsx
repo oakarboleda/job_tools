@@ -33,21 +33,22 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 export default function Index({ runs, selectedRun, providers, sources, canInitiateScrapes }: Props) {
-    const [checkAts, setCheckAts] = useState(Object.keys(providers)[0] ?? '');
+    const [checkAts, setCheckAts] = useState('all');
     const [checkLimit, setCheckLimit] = useState('');
     const [checkAllAges, setCheckAllAges] = useState(false);
 
-    const [discoverAts, setDiscoverAts] = useState(Object.keys(providers)[0] ?? '');
+    const [discoverAts, setDiscoverAts] = useState('all');
     const [discoverMaxPages, setDiscoverMaxPages] = useState('');
 
-    const [sourceKey, setSourceKey] = useState(Object.keys(sources)[0] ?? '');
+    const [sourceKey, setSourceKey] = useState('all');
     const [openBrowser, setOpenBrowser] = useState(true);
     const [awaitingUser, setAwaitingUser] = useState(false);
 
     const [busy, setBusy] = useState(false);
-    const selectedSource = sources[sourceKey];
+    const selectedSource = sourceKey === 'all' ? null : sources[sourceKey];
     const selectedNeedsBrowser = Boolean(selectedSource?.requires_browser);
     const siteUrl = selectedSource?.site_url?.trim() ?? '';
+    const scrapingAllSources = sourceKey === 'all';
 
     // Keep the list and any open log fresh while runs are in flight.
     useEffect(() => {
@@ -113,13 +114,14 @@ export default function Index({ runs, selectedRun, providers, sources, canInitia
                     }}
                 >
                     <h2 className="font-semibold text-slate-900">Check ATS boards</h2>
-                    <p className="text-xs text-slate-500">Re-scan known boards for one provider.</p>
+                    <p className="text-xs text-slate-500">Re-scan known boards for one provider or all of them.</p>
                     <select
                         className={selectClass}
                         value={checkAts}
                         onChange={(e) => setCheckAts(e.target.value)}
                         aria-label="Provider to check"
                     >
+                        <option value="all">ALL providers</option>
                         {Object.entries(providers).map(([key, label]) => (
                             <option key={key} value={key}>
                                 {label}
@@ -145,7 +147,7 @@ export default function Index({ runs, selectedRun, providers, sources, canInitia
                         Include postings of any age
                     </label>
                     <button type="submit" disabled={busy || !checkAts} className={`${primaryButtonClass} w-full`}>
-                        Start check
+                        {checkAts === 'all' ? 'Start check (all)' : 'Start check'}
                     </button>
                 </form>
 
@@ -160,13 +162,14 @@ export default function Index({ runs, selectedRun, providers, sources, canInitia
                     }}
                 >
                     <h2 className="font-semibold text-slate-900">Discover boards</h2>
-                    <p className="text-xs text-slate-500">Search for new company boards on one provider.</p>
+                    <p className="text-xs text-slate-500">Search for new company boards on one provider or all discoverable ones.</p>
                     <select
                         className={selectClass}
                         value={discoverAts}
                         onChange={(e) => setDiscoverAts(e.target.value)}
                         aria-label="Provider to discover"
                     >
+                        <option value="all">ALL providers</option>
                         {Object.entries(providers).map(([key, label]) => (
                             <option key={key} value={key}>
                                 {label}
@@ -183,7 +186,7 @@ export default function Index({ runs, selectedRun, providers, sources, canInitia
                         onChange={(e) => setDiscoverMaxPages(e.target.value)}
                     />
                     <button type="submit" disabled={busy || !discoverAts} className={`${primaryButtonClass} w-full`}>
-                        Start discovery
+                        {discoverAts === 'all' ? 'Start discovery (all)' : 'Start discovery'}
                     </button>
                 </form>
 
@@ -195,7 +198,7 @@ export default function Index({ runs, selectedRun, providers, sources, canInitia
                     }`}
                     onSubmit={(e) => {
                         e.preventDefault();
-                        if (selectedNeedsBrowser && openBrowser && siteUrl && !awaitingUser) {
+                        if (!scrapingAllSources && selectedNeedsBrowser && openBrowser && siteUrl && !awaitingUser) {
                             window.open(siteUrl, '_blank', 'noopener,noreferrer');
                             setAwaitingUser(true);
                             return;
@@ -205,14 +208,18 @@ export default function Index({ runs, selectedRun, providers, sources, canInitia
                         }
                         submit('/runs/source', {
                             source: sourceKey,
-                            headed: selectedNeedsBrowser ? openBrowser : false,
+                            headed: scrapingAllSources
+                                ? false
+                                : selectedNeedsBrowser
+                                  ? openBrowser
+                                  : false,
                         });
                     }}
                 >
                     <h2 className="font-semibold text-slate-900">Scrape a source</h2>
                     <p className="text-xs text-slate-500">
                         Browser sources open the site home in a new tab, highlight this card, and wait for Yes before scraping.
-                        API sources fetch JSON without a window.
+                        API sources fetch JSON without a window. ALL queues every source (browser ones headless).
                     </p>
                     <select
                         className={selectClass}
@@ -224,6 +231,7 @@ export default function Index({ runs, selectedRun, providers, sources, canInitia
                         }}
                         aria-label="Source to scrape"
                     >
+                        <option value="all">ALL sources</option>
                         {Object.entries(sourceGroups).map(([group, entries]) => (
                             <optgroup key={group} label={group.replace('_', ' ')}>
                                 {entries.map(([key, meta]) => (
@@ -235,7 +243,11 @@ export default function Index({ runs, selectedRun, providers, sources, canInitia
                             </optgroup>
                         ))}
                     </select>
-                    {selectedNeedsBrowser ? (
+                    {scrapingAllSources ? (
+                        <p className="text-xs text-slate-500">
+                            Queues every configured source. Browser sources run headless so they can all start without opening tabs.
+                        </p>
+                    ) : selectedNeedsBrowser ? (
                         <>
                             {siteUrl && (
                                 <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
@@ -327,7 +339,11 @@ export default function Index({ runs, selectedRun, providers, sources, canInitia
                     )}
                     {!awaitingUser && (
                         <button type="submit" disabled={busy || !sourceKey} className={`${primaryButtonClass} w-full`}>
-                            {selectedNeedsBrowser && openBrowser ? 'Open site & wait' : 'Scrape source'}
+                            {scrapingAllSources
+                                ? 'Scrape all sources'
+                                : selectedNeedsBrowser && openBrowser
+                                  ? 'Open site & wait'
+                                  : 'Scrape source'}
                         </button>
                     )}
                 </form>
