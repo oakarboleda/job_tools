@@ -9,6 +9,8 @@ use Illuminate\Validation\ValidationException;
 
 class ProfileLibraryService
 {
+    public function __construct(private ProfileLibrarySorter $sorter = new ProfileLibrarySorter) {}
+
     public function load(User $user): array
     {
         return DB::transaction(function () use ($user): array {
@@ -45,7 +47,7 @@ class ProfileLibraryService
         }
         unset($mapping);
 
-        return $library + ['resumeHistory' => []];
+        return $this->sorter->sort($library + ['resumeHistory' => []]);
     }
 
     public function replace(User $user, array $library, ?string $version): void

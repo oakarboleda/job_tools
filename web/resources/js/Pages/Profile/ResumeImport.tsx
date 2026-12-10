@@ -9,6 +9,10 @@ export type ImportRecord = {
     error: string | null;
 };
 
+type UploadError = { id: number; message: string };
+
+let nextErrorId = 0;
+
 export default function ResumeImport({
     imports, disabled, busy, onBusy, onImported,
 }: {
@@ -21,7 +25,8 @@ export default function ResumeImport({
     const input = useRef<HTMLInputElement>(null);
     const [active, setActive] = useState('');
     const [progress, setProgress] = useState(0);
-    const [errors, setErrors] = useState<string[]>([]);
+    const [errors, setErrors] = useState<UploadError[]>([]);
+    const [dismissing, setDismissing] = useState<string | null>(null);
 
     async function upload(files: File[]) {
         if (disabled || busy || files.length === 0) return;
@@ -31,7 +36,10 @@ export default function ResumeImport({
         try {
             for (const [index, file] of files.entries()) {
                 if (file.size > 5 * 1024 * 1024 || !/\.(pdf|docx|txt)$/i.test(file.name)) {
-                    setErrors((previous) => [...previous, `${file.name} — choose a PDF, DOCX, or TXT file up to 5 MB.`]);
+                    setErrors((previous) => [...previous, {
+                        id: ++nextErrorId,
+                        message: `${file.name} — choose a PDF, DOCX, or TXT file up to 5 MB.`,
+                    }]);
                     continue;
                 }
 
@@ -39,7 +47,7 @@ export default function ResumeImport({
                 setProgress(0);
                 await new Promise<void>((resolve) => {
                     function fail(message: string) {
-                        setErrors((previous) => [...previous, `${file.name} — ${message}`]);
+                        setErrors((previous) => [...previous, { id: ++nextErrorId, message: `${file.name} — ${message}` }]);
                     }
 
                     router.post('/profile/resumes', { resume: file }, {
@@ -48,7 +56,7 @@ export default function ResumeImport({
                         errorBag: 'resumeImport',
                         onProgress: (event) => setProgress(event?.percentage ?? 0),
                         onSuccess: (page) => onImported(page.props.profile),
-                        onError: (errors) => fail(String(errors.resume ?? 'Import failed.')),
+                        onError: (payload) => fail(String(payload.resume ?? 'Import failed.')),
                         onNetworkError: () => { fail('The connection was interrupted.'); return false; },
                         onHttpException: () => { fail('The server could not complete the import.'); return false; },
                         onFinish: () => resolve(),
@@ -59,6 +67,15 @@ export default function ResumeImport({
             setActive('');
             onBusy(false);
         }
+    }
+
+    function dismissImport(id: string) {
+        if (dismissing) return;
+        setDismissing(id);
+        router.delete(`/profile/resumes/${id}`, {
+            preserveScroll: true,
+            onFinish: () => setDismissing(null),
+        });
     }
 
     return (
@@ -86,8 +103,16 @@ export default function ResumeImport({
                 </div>
             )}
             {errors.length > 0 && (
-                <ul role="alert" className="space-y-1 text-sm text-red-700">
-                    {errors.map((error, index) => <li key={index}>{error}</li>)}
+                <ul role="alert" className="space-y-2">
+                    {errors.map((error) => (
+                        <li key={error.id} className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                            <span className="min-w-0">{error.message}</span>
+                            <button type="button" className={secondaryButtonClass} aria-label="Dismiss error"
+                                onClick={() => setErrors((previous) => previous.filter((row) => row.id !== error.id))}>
+                                Close
+                            </button>
+                        </li>
+                    ))}
                 </ul>
             )}
             {imports.length > 0 && (
@@ -98,9 +123,19 @@ export default function ResumeImport({
                             <li key={record.id} className="py-2 text-sm">
                                 <div className="flex items-start justify-between gap-3">
                                     <span className="min-w-0 break-all text-slate-800">{record.original_filename}</span>
-                                    <span className={record.status === 'failed' ? 'text-red-700' : 'text-slate-600'}>
-                                        {{ completed: 'Imported', failed: 'Failed', processing: 'Processing' }[record.status]}
-                                    </span>
+                                    <div className="flex shrink-0 items-center gap-2">
+                                        <span className={record.status === 'failed' ? 'text-red-700' : 'text-slate-600'}>
+                                            {{ completed: 'Imported', failed: 'Failed', processing: 'Processing' }[record.status]}
+                                        </span>
+                                        {record.status === 'failed' && (
+                                            <button type="button" className={secondaryButtonClass}
+                                                aria-label={`Dismiss failed import ${record.original_filename}`}
+                                                disabled={dismissing === record.id}
+                                                onClick={() => dismissImport(record.id)}>
+                                                {dismissing === record.id ? 'Closing…' : 'Close'}
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
                                 {record.error && <p className="mt-1 text-xs text-red-700">{record.error}</p>}
                             </li>

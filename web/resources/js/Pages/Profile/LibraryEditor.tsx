@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import type { FormEvent, ReactNode, SyntheticEvent } from 'react';
 import { cardClass, dangerButtonClass, inputClass, primaryButtonClass, secondaryButtonClass, selectClass } from '../../Components/styles';
+import { isHidden } from '../../resume/approval';
 import type {
     BulletRow, ContentLibrary, EmploymentRow, JobTitleRow, KeywordRow, SkillRow, SummaryRow,
 } from '../../resume/library-types';
+import { sortEmploymentByDate, sortSkillsByDate } from '../../resume/library-sort';
 
 type Field<Row> = [keyof Row, string, 'multiline'?];
 type LibraryTab = 'employment' | 'skills' | 'keywords' | 'summaries' | 'jobTitles';
@@ -18,12 +20,12 @@ const tabs: { key: LibraryTab; label: string }[] = [
 
 const employmentFields: Field<EmploymentRow>[] = [
     ['company', 'Company'], ['originalTitle', 'Original title'], ['start', 'Start'], ['end', 'End'],
-    ['location', 'Location'], ['employmentType', 'Employment type'], ['status', 'Status'], ['source', 'Source'],
+    ['location', 'Location'], ['employmentType', 'Employment type'], ['source', 'Source'],
     ['documentation', 'Documentation'], ['reviewNotes', 'Review notes', 'multiline'],
 ];
 const bulletFields: Field<BulletRow>[] = [
     ['existingBullet', 'Bullet', 'multiline'], ['metricsOutcomes', 'Metrics and outcomes'],
-    ['status', 'Status'], ['source', 'Source'], ['sourceLocation', 'Source location'],
+    ['source', 'Source'], ['sourceLocation', 'Source location'],
     ['documentation', 'Documentation'], ['reviewNotes', 'Review notes', 'multiline'],
 ];
 const skillFields: Field<SkillRow>[] = [
@@ -74,6 +76,77 @@ function RowFields<Row extends { [Key in keyof Row]: string }>({
     );
 }
 
+/** Universal show/hide control for Profile library rows. */
+function VisibilityToggle({
+    shown, onChange, label,
+}: {
+    shown: boolean;
+    onChange: (shown: boolean) => void;
+    label: string;
+}) {
+    return (
+        <button type="button" role="switch" aria-checked={shown}
+            aria-label={`${shown ? 'Hide' : 'Show'} ${label}`}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition ${
+                shown
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                    : 'border-slate-300 bg-white text-slate-600'
+            }`}
+            onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                onChange(!shown);
+            }}>
+            <span aria-hidden className={`relative h-4 w-7 rounded-full transition ${shown ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+                <span className={`absolute top-0.5 left-0.5 h-3 w-3 rounded-full bg-white transition ${shown ? 'translate-x-3' : ''}`} />
+            </span>
+            {shown ? 'Shown' : 'Hidden'}
+        </button>
+    );
+}
+
+function LibraryDetails({
+    title, shown, onShownChange, defaultOpen, children,
+}: {
+    title: string;
+    shown: boolean;
+    onShownChange: (shown: boolean) => void;
+    defaultOpen?: boolean;
+    children: ReactNode;
+}) {
+    function keepClosedWhenHidden(event: SyntheticEvent<HTMLDetailsElement>) {
+        if (!shown) {
+            event.currentTarget.open = false;
+        }
+    }
+
+    return (
+        <details open={shown ? defaultOpen || undefined : false} onToggle={keepClosedWhenHidden}
+            className={`rounded-lg border ${
+                shown
+                    ? 'border-slate-200 bg-white'
+                    : 'pointer-events-none border-slate-200 bg-slate-100 opacity-55 grayscale'
+            }`}>
+            <summary className={`flex list-none items-center gap-3 px-4 py-3 text-sm font-medium text-slate-800 [&::-webkit-details-marker]:hidden ${
+                shown ? 'cursor-pointer' : 'cursor-default'
+            }`}>
+                <span className="min-w-0 flex-1">
+                    {title}
+                    {!shown && <span className="ml-2 font-normal text-slate-500">(hidden)</span>}
+                </span>
+                <span className="pointer-events-auto">
+                    <VisibilityToggle shown={shown} onChange={onShownChange} label={title || 'item'} />
+                </span>
+            </summary>
+            {shown && (
+                <div className="space-y-4 border-t border-slate-100 p-4">
+                    {children}
+                </div>
+            )}
+        </details>
+    );
+}
+
 function Rows<Row extends { [Key in keyof Row]: string }>({
     rows, idField, fields, label, add, update, remove, children,
 }: {
@@ -81,7 +154,7 @@ function Rows<Row extends { [Key in keyof Row]: string }>({
     idField: keyof Row;
     fields: Field<Row>[];
     label: string;
-    add: () => void;
+    add?: () => void;
     update: (row: Row) => void;
     remove: (id: string) => void;
     children?: (row: Row) => ReactNode;
@@ -103,7 +176,49 @@ function Rows<Row extends { [Key in keyof Row]: string }>({
                     </div>
                 </details>
             ))}
-            <button type="button" className={secondaryButtonClass} onClick={add}>Add {label}</button>
+            {add && <button type="button" className={secondaryButtonClass} onClick={add}>Add {label}</button>}
+        </div>
+    );
+}
+
+function EmploymentBullets({
+    employment, bullets, update, remove, linkKeywords, add,
+}: {
+    employment: EmploymentRow;
+    bullets: BulletRow[];
+    update: (row: BulletRow) => void;
+    remove: (id: string) => void;
+    linkKeywords: (bullet: BulletRow) => ReactNode;
+    add: () => void;
+}) {
+    const roleBullets = bullets.filter((row) => row.employerId === employment.employerId);
+
+    return (
+        <div className="space-y-2 rounded-lg bg-slate-50 p-3">
+            <div>
+                <h3 className="text-sm font-semibold text-slate-800">Bullets</h3>
+                <p className="text-xs text-slate-500">Use the toggle on the right to show or hide each bullet under this company.</p>
+            </div>
+            <div className="space-y-3">
+                {roleBullets.map((bullet) => {
+                    const shown = !isHidden(bullet.status);
+                    return (
+                        <LibraryDetails
+                            key={bullet.bulletId}
+                            title={bullet.existingBullet || 'New bullet'}
+                            shown={shown}
+                            onShownChange={(next) => update({ ...bullet, status: next ? 'approved' : 'hidden' })}
+                            defaultOpen={bullet.bulletId.startsWith('draft-')}>
+                            <RowFields row={bullet} fields={bulletFields} onChange={update} />
+                            {linkKeywords(bullet)}
+                            <button type="button" className={dangerButtonClass} onClick={() => remove(bullet.bulletId)}>
+                                Remove bullet
+                            </button>
+                        </LibraryDetails>
+                    );
+                })}
+                <button type="button" className={secondaryButtonClass} onClick={add}>Add bullet</button>
+            </div>
         </div>
     );
 }
@@ -226,30 +341,54 @@ export default function LibraryEditor({
             )}
             <fieldset disabled={disabled} className="min-w-0">
                 {tab === 'employment' && (
-                    <Rows rows={library.employment} idField="employerId" fields={employmentFields} label="employment"
-                        add={() => setRows('employment', [...library.employment, createRow('employerId', employmentFields, { status: 'approved' })])}
-                        update={(edited) => setRows('employment', library.employment.map((row) => row.employerId === edited.employerId ? edited : row))}
-                        remove={removeEmployment}>
-                        {(employment) => (
-                            <div className="space-y-2 rounded-lg bg-slate-50 p-3">
-                                <h3 className="text-sm font-semibold text-slate-800">Bullets</h3>
-                                <Rows rows={library.bullets.filter((row) => row.employerId === employment.employerId)}
-                                    idField="bulletId" fields={bulletFields} label="bullet"
-                                    add={() => setRows('bullets', [...library.bullets, createRow('bulletId', bulletFields, {
-                                        employerId: employment.employerId, status: 'approved',
-                                    })])}
-                                    update={(edited) => setRows('bullets', library.bullets.map((row) => row.bulletId === edited.bulletId ? edited : row))}
-                                    remove={removeBullet}>
-                                    {bulletKeywords}
-                                </Rows>
-                            </div>
-                        )}
-                    </Rows>
+                    <div className="space-y-3">
+                        {sortEmploymentByDate(library.employment).map((employment) => {
+                            const shown = !isHidden(employment.status);
+                            return (
+                                <LibraryDetails
+                                    key={employment.employerId}
+                                    title={employment.company || 'New employment'}
+                                    shown={shown}
+                                    onShownChange={(next) => setRows('employment', sortEmploymentByDate(
+                                        library.employment.map((row) => row.employerId === employment.employerId
+                                            ? { ...row, status: next ? 'approved' : 'hidden' }
+                                            : row),
+                                    ))}
+                                    defaultOpen={employment.employerId.startsWith('draft-')}>
+                                    <RowFields row={employment} fields={employmentFields}
+                                        onChange={(edited) => setRows('employment', sortEmploymentByDate(
+                                            library.employment.map((row) => row.employerId === edited.employerId ? edited : row),
+                                        ))} />
+                                    <EmploymentBullets
+                                        employment={employment}
+                                        bullets={library.bullets}
+                                        update={(edited) => setRows('bullets', library.bullets.map((row) =>
+                                            row.bulletId === edited.bulletId ? edited : row))}
+                                        remove={removeBullet}
+                                        linkKeywords={bulletKeywords}
+                                        add={() => setRows('bullets', [...library.bullets, createRow('bulletId', bulletFields, {
+                                            employerId: employment.employerId, status: 'approved',
+                                        })])}
+                                    />
+                                    <button type="button" className={dangerButtonClass}
+                                        onClick={() => removeEmployment(employment.employerId)}>
+                                        Remove employment
+                                    </button>
+                                </LibraryDetails>
+                            );
+                        })}
+                        <button type="button" className={secondaryButtonClass}
+                            onClick={() => setRows('employment', [...library.employment, createRow('employerId', employmentFields, { status: 'approved' })])}>
+                            Add employment
+                        </button>
+                    </div>
                 )}
                 {tab === 'skills' && (
-                    <Rows rows={library.skills} idField="skillId" fields={skillFields} label="skill"
+                    <Rows rows={sortSkillsByDate(library.skills)} idField="skillId" fields={skillFields} label="skill"
                         add={() => setRows('skills', [...library.skills, createRow('skillId', skillFields, { verified: 'yes' })])}
-                        update={(edited) => setRows('skills', library.skills.map((row) => row.skillId === edited.skillId ? edited : row))}
+                        update={(edited) => setRows('skills', sortSkillsByDate(
+                            library.skills.map((row) => row.skillId === edited.skillId ? edited : row),
+                        ))}
                         remove={(id) => setRows('skills', library.skills.filter((row) => row.skillId !== id))} />
                 )}
                 {tab === 'keywords' && (

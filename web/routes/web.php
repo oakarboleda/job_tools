@@ -58,6 +58,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile/documents/{document}', [ResumePrepController::class, 'showProfileDocument'])->name('profile.documents.show');
     Route::post('/applications/{application}/resume/profile', [ResumePrepController::class, 'saveToProfile'])->name('applications.resume.profile');
     Route::post('/profile/resumes', [ProfileController::class, 'uploadResume'])->name('profile.resumes.store');
+    Route::delete('/profile/resumes/{import}', [ProfileController::class, 'destroyResumeImport'])->name('profile.resumes.destroy');
     Route::put('/profile/library', [ProfileController::class, 'updateLibrary'])->name('profile.library.update');
 
     Route::get('/resumes', [ResumePrepController::class, 'index'])->name('resumes.index');

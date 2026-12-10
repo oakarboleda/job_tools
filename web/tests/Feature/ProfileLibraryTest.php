@@ -78,8 +78,32 @@ class ProfileLibraryTest extends TestCase
         $this->post('/profile/resumes', ['resume' => $this->resume()])->assertRedirect('/login');
         $this->actingAs($other)->get('/profile')->assertInertia(fn (Assert $page) => $page
             ->component('Profile/Edit')->has('imports', 0)->etc());
-        $this->put('/profile/resumes/'.$record->id, ['status' => 'failed'])->assertNotFound();
+        $this->delete('/profile/resumes/'.$record->id)->assertNotFound();
         $this->assertSame('completed', $record->fresh()->status);
+    }
+
+    public function test_owner_can_dismiss_failed_resume_imports(): void
+    {
+        $user = User::factory()->create();
+        Storage::fake('profile-resumes');
+        $path = $user->id.'/failed.txt';
+        Storage::disk('profile-resumes')->put($path, 'resume');
+        $failed = $user->profileResumeImports()->create([
+            'original_filename' => 'failed.txt', 'storage_path' => $path,
+            'mime' => 'text/plain', 'status' => 'failed', 'error' => 'Import failed.',
+        ]);
+        $completed = $user->profileResumeImports()->create([
+            'original_filename' => 'ok.txt', 'storage_path' => $user->id.'/ok.txt',
+            'mime' => 'text/plain', 'status' => 'completed',
+        ]);
+
+        $this->actingAs($user)->delete('/profile/resumes/'.$completed->id)->assertNotFound();
+        $this->assertDatabaseHas('profile_resume_imports', ['id' => $completed->id]);
+
+        $this->actingAs($user)->from('/profile')->delete('/profile/resumes/'.$failed->id)
+            ->assertRedirect('/profile');
+        $this->assertDatabaseMissing('profile_resume_imports', ['id' => $failed->id]);
+        Storage::disk('profile-resumes')->assertMissing($path);
     }
 
     public function test_missing_api_key_records_a_clear_failure_without_writing_library_rows(): void
@@ -131,6 +155,30 @@ class ProfileLibraryTest extends TestCase
         $this->put('/profile/library', ['library' => $empty, 'version' => $libraries->version($saved)])
             ->assertSessionHasNoErrors()->assertRedirect('/profile');
         $this->assertSame($empty, $libraries->load($user));
+    }
+
+    public function test_load_returns_employment_newest_first_by_dates(): void
+    {
+        $user = User::factory()->create();
+        $user->profileEmployments()->create([
+            'company' => 'Older', 'original_title' => 'Engineer', 'start' => '2019', 'end' => '2021',
+            'location' => '', 'employment_type' => '', 'source' => '', 'status' => 'approved',
+            'documentation' => '', 'review_notes' => '',
+        ]);
+        $user->profileEmployments()->create([
+            'company' => 'Current', 'original_title' => 'Lead', 'start' => '2024', 'end' => 'Present',
+            'location' => '', 'employment_type' => '', 'source' => '', 'status' => 'approved',
+            'documentation' => '', 'review_notes' => '',
+        ]);
+        $user->profileEmployments()->create([
+            'company' => 'Mid', 'original_title' => 'Senior', 'start' => '2022', 'end' => '2023',
+            'location' => '', 'employment_type' => '', 'source' => '', 'status' => 'approved',
+            'documentation' => '', 'review_notes' => '',
+        ]);
+
+        $companies = array_column(app(ProfileLibraryService::class)->load($user)['employment'], 'company');
+
+        $this->assertSame(['Current', 'Mid', 'Older'], $companies);
     }
 
     public function test_put_rejects_references_to_another_users_library(): void

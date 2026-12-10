@@ -90,17 +90,31 @@ class ResumePrepController extends Controller
 
         $library = $libraries->load($user);
         $bullets = array_column($library['bullets'], null, 'bulletId');
-        $employment = array_map(
+        $hiddenEmployers = [];
+        foreach ($library['employment'] as $role) {
+            if ($this->hidden($role['status'] ?? '')) {
+                $hiddenEmployers[$role['employerId']] = true;
+            }
+        }
+        $employment = array_values(array_map(
             fn (array $role): array => array_intersect_key(
                 $role,
                 array_flip(['employerId', 'company', 'originalTitle', 'start', 'end', 'location', 'employmentType']),
             ),
-            $library['employment'],
-        );
+            array_filter(
+                $library['employment'],
+                fn (array $role): bool => ! $this->hidden($role['status'] ?? ''),
+            ),
+        ));
         $selected = [];
         foreach ($data['bullets'] as $selection) {
             $bullet = $bullets[$selection['id']] ?? null;
-            if (! $bullet || ! $this->approved($bullet['status'])) {
+            if (
+                ! $bullet
+                || ! $this->approved($bullet['status'])
+                || $this->hidden($bullet['status'])
+                || isset($hiddenEmployers[$bullet['employerId']])
+            ) {
                 throw ValidationException::withMessages(['bullets' => 'Select approved bullets from your profile.']);
             }
 
@@ -315,5 +329,10 @@ class ResumePrepController extends Controller
     private function approved(string $value): bool
     {
         return in_array(strtolower(trim($value)), ['approved', 'yes', 'true'], true);
+    }
+
+    private function hidden(string $value): bool
+    {
+        return in_array(strtolower(trim($value)), ['hidden', 'hide', 'archived', 'do not use', 'dont use', "don't use"], true);
     }
 }

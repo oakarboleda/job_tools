@@ -4,8 +4,9 @@ import BulletScore from '../../Components/BulletScore';
 import ResumeHistory, { type SavedResume } from '../../Components/ResumeHistory';
 import { cardClass, primaryButtonClass, secondaryButtonClass } from '../../Components/styles';
 import AppLayout from '../../Layouts/AppLayout';
-import { isApproved } from '../../resume/approval';
+import { isApproved, isHidden } from '../../resume/approval';
 import type { ContentLibrary } from '../../resume/library-types';
+import { sortEmploymentByDate } from '../../resume/library-sort';
 import { buildJdTermIndex, scoreBullet, type RankedBullet } from '../../resume/match';
 import { createGenerationId } from '../../resume/versioning';
 
@@ -33,11 +34,19 @@ export default function ResumePrep({ application, profileLibrary, documents }: P
         const preferred = application.preferred_qualifications || '';
         const index = buildJdTermIndex(required, preferred, description, profileLibrary.keywords);
 
-        return profileLibrary.bullets.filter((bullet) => isApproved(bullet.status))
+        const hiddenEmployers = new Set(
+            profileLibrary.employment.filter((role) => isHidden(role.status)).map((role) => role.employerId),
+        );
+
+        return profileLibrary.bullets
+            .filter((bullet) => isApproved(bullet.status) && !isHidden(bullet.status) && !hiddenEmployers.has(bullet.employerId))
             .map((bullet) => scoreBullet(bullet, required, preferred, description, profileLibrary.bulletKeywords, profileLibrary.keywords, index))
             .sort((left, right) => right.score - left.score);
     }, [application, profileLibrary]);
     const highestScore = ranked[0]?.score ?? 0;
+    const visibleEmployment = sortEmploymentByDate(
+        profileLibrary.employment.filter((role) => !isHidden(role.status)),
+    );
     const rankedByEmployment = new Map<string, RankedBullet[]>();
     for (const candidate of ranked) {
         const employerId = candidate.bullet.employerId;
@@ -54,7 +63,7 @@ export default function ResumePrep({ application, profileLibrary, documents }: P
     }
 
     async function save() {
-        if (busy || profileLibrary.employment.length === 0) return;
+        if (busy || visibleEmployment.length === 0) return;
 
         const id = generationId ?? createGenerationId();
         setGenerationId(id);
@@ -113,16 +122,16 @@ export default function ResumePrep({ application, profileLibrary, documents }: P
                 )}
                 <section className={`${cardClass} space-y-4 p-5`}>
                     <h2 className="font-semibold text-slate-900">Employment and experience bullets</h2>
-                    {profileLibrary.employment.length === 0 ? (
+                    {visibleEmployment.length === 0 ? (
                         <p className="text-sm text-slate-600">
                             <Link className="text-indigo-700 underline" href="/profile">Add employment in Profile</Link> to start.
                         </p>
                     ) : (
                         <>
                             <p className="text-sm text-slate-600">
-                                All employment entries will be included. Choose the bullets you want under each role.
+                                Visible employment entries will be included. Choose the bullets you want under each role.
                             </p>
-                            {profileLibrary.employment.map((role) => {
+                            {visibleEmployment.map((role) => {
                                 const candidates = rankedByEmployment.get(role.employerId) ?? [];
                                 const dates = [role.start, role.end].filter(Boolean).join(' – ');
                                 return (
@@ -150,7 +159,7 @@ export default function ResumePrep({ application, profileLibrary, documents }: P
                             })}
                         </>
                     )}
-                    <button type="button" className={primaryButtonClass} onClick={() => void save()} disabled={busy || profileLibrary.employment.length === 0}>
+                    <button type="button" className={primaryButtonClass} onClick={() => void save()} disabled={busy || visibleEmployment.length === 0}>
                         {busy ? 'Saving…' : `Save résumé to Profile (${selected.length} selected)`}
                     </button>
                     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

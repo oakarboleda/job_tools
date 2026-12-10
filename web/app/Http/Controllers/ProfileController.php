@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ProfileResumeImport;
 use App\Models\ResumeDocument;
 use App\Services\ProfileLibrarySchema;
 use App\Services\ProfileLibraryService;
@@ -11,6 +12,7 @@ use App\Services\ResumeImportException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -95,6 +97,16 @@ class ProfileController extends Controller
         }
 
         return to_route('profile.edit')->with('success', 'Resume imported.');
+    }
+
+    public function destroyResumeImport(Request $request, ProfileResumeImport $import): RedirectResponse
+    {
+        abort_unless($import->user_id === $request->user()->id && $import->status === 'failed', 404);
+
+        Storage::disk('profile-resumes')->delete($import->storage_path);
+        $import->delete();
+
+        return back();
     }
 
     public function updateLibrary(Request $request, ProfileLibraryService $libraries): RedirectResponse
