@@ -26,6 +26,7 @@ Route::middleware('auth')->group(function () {
     Route::redirect('/', '/jobs');
 
     Route::get('/jobs', [JobFeedController::class, 'index'])->name('jobs.index');
+    Route::put('/jobs/scrape-filters', [JobFeedController::class, 'updateScrapeFilters'])->name('jobs.scrape-filters');
     Route::post('/jobs/{job}/resume', [JobFeedController::class, 'prepareResume'])->name('jobs.resume');
     Route::post('/jobs/{job}/status', [JobFeedController::class, 'setStatus'])->name('jobs.status');
 

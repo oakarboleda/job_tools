@@ -39,6 +39,7 @@ class FilterSettingsController extends Controller
             'max_workers' => $data['max_workers'],
             'title_include_regex' => trim($data['title_include_regex']),
             'title_exclude_regex' => trim($data['title_exclude_regex']),
+            'search_keywords' => array_values($data['search_keywords']),
             'enabled_sources' => array_values(array_intersect($data['enabled_sources'] ?? [], $validSources)),
         ]);
 

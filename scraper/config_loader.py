@@ -25,6 +25,21 @@ def load_config(path: Path | str | None) -> dict[str, Any]:
     return data
 
 
+def normalize_search_keywords(raw: Any) -> list[str]:
+    """Normalize a config search_keywords value into a clean list of phrases."""
+    if not isinstance(raw, list):
+        return []
+
+    keywords: list[str] = []
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        trimmed = item.strip()
+        if trimmed and trimmed.lower() not in {k.lower() for k in keywords}:
+            keywords.append(trimmed)
+    return keywords
+
+
 def apply_ats_direct_overrides(config: dict[str, Any]) -> dict[str, Any]:
     """
     Apply runtime filter overrides from a Laravel-generated config JSON onto
@@ -54,8 +69,16 @@ def apply_ats_direct_overrides(config: dict[str, Any]) -> dict[str, Any]:
         ats_direct.MAX_WORKERS = max(1, int(config["max_workers"]))
         applied["max_workers"] = ats_direct.MAX_WORKERS
 
+    keywords = normalize_search_keywords(config.get("search_keywords"))
+    ats_direct.SEARCH_KEYWORDS = keywords
+    applied["search_keywords"] = keywords
+
     title_inc = config.get("title_include_regex")
-    if isinstance(title_inc, str) and title_inc.strip():
+    if keywords:
+        pattern = "|".join(re.escape(keyword) for keyword in keywords)
+        ats_direct.TITLE_INCLUDE_RE = re.compile(pattern, re.IGNORECASE)
+        applied["title_include_regex"] = pattern
+    elif isinstance(title_inc, str) and title_inc.strip():
         ats_direct.TITLE_INCLUDE_RE = re.compile(title_inc.strip(), re.IGNORECASE)
         applied["title_include_regex"] = title_inc.strip()
 
@@ -65,6 +88,14 @@ def apply_ats_direct_overrides(config: dict[str, Any]) -> dict[str, Any]:
         applied["title_exclude_regex"] = title_exc.strip()
 
     return applied
+
+
+def search_keywords(fallback: str = "software engineer") -> list[str]:
+    """Return active search keywords from ats_direct, with a single fallback term."""
+    import sources.ats_direct as ats_direct
+
+    keywords = [k for k in getattr(ats_direct, "SEARCH_KEYWORDS", []) if isinstance(k, str) and k.strip()]
+    return keywords if keywords else [fallback]
 
 
 def filter_job_posts(jobs: list[Any], config: dict[str, Any]) -> list[Any]:

@@ -1,5 +1,5 @@
-import { useForm } from '@inertiajs/react';
-import type { FormEvent } from 'react';
+import { Link, useForm } from '@inertiajs/react';
+import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { cardClass, inputClass, primaryButtonClass, secondaryButtonClass } from '../../Components/styles';
 import AppLayout from '../../Layouts/AppLayout';
 import type { SettingsForm, SourceGroupKey, SourceOption } from '../../types';
@@ -24,11 +24,49 @@ const GROUP_META: { key: SourceGroupKey; label: string; hint: string }[] = [
 ];
 
 export default function Index({ settings, defaults, groups }: Props) {
-    const form = useForm<SettingsForm>(settings);
+    const form = useForm<SettingsForm>({
+        ...settings,
+        search_keywords: settings.search_keywords ?? [],
+    });
+    const [keywordDraft, setKeywordDraft] = useState('');
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.put('/settings', { preserveScroll: true });
+    };
+
+    const addKeyword = (raw: string) => {
+        const value = raw.trim();
+        if (value === '') {
+            return;
+        }
+
+        const current = form.data.search_keywords;
+        if (current.some((existing) => existing.toLowerCase() === value.toLowerCase())) {
+            setKeywordDraft('');
+            return;
+        }
+
+        form.setData('search_keywords', [...current, value]);
+        setKeywordDraft('');
+    };
+
+    const removeKeyword = (value: string) => {
+        if (form.data.search_keywords.length <= 1) {
+            return;
+        }
+
+        form.setData(
+            'search_keywords',
+            form.data.search_keywords.filter((keyword) => keyword !== value),
+        );
+    };
+
+    const onKeywordKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'Enter' || event.key === ',') {
+            event.preventDefault();
+            addKeyword(keywordDraft);
+        }
     };
 
     const toggleSource = (key: string, enabled: boolean) => {
@@ -52,13 +90,53 @@ export default function Index({ settings, defaults, groups }: Props) {
             <header className="mb-6">
                 <h1 className="text-xl font-semibold text-slate-900">Filters & settings</h1>
                 <p className="text-sm text-slate-500">
-                    These rules are passed to the Python scrapers on every run. Changes apply to the next scrape.
+                    These rules are passed to the Python scrapers on every run. Keywords, remote/age, and sources are
+                    shared with the{' '}
+                    <Link href="/jobs" className="font-medium text-indigo-600 hover:text-indigo-500">
+                        Job Feed
+                    </Link>{' '}
+                    filters.
                 </p>
             </header>
 
             <form onSubmit={submit} className="grid gap-6 xl:grid-cols-2">
                 <section className={`${cardClass} space-y-5 p-5`}>
                     <h2 className="font-semibold text-slate-900">Job filters</h2>
+
+                    <div>
+                        <label htmlFor="keyword-draft" className="mb-1 block text-sm font-medium text-slate-700">
+                            Search keywords
+                        </label>
+                        <div className="mb-2 flex flex-wrap gap-1.5">
+                            {form.data.search_keywords.map((keyword) => (
+                                <button
+                                    key={keyword}
+                                    type="button"
+                                    onClick={() => removeKeyword(keyword)}
+                                    className="cursor-pointer rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200"
+                                    title="Remove keyword"
+                                >
+                                    {keyword} ×
+                                </button>
+                            ))}
+                        </div>
+                        <input
+                            id="keyword-draft"
+                            type="text"
+                            placeholder="Add keyword and press Enter…"
+                            className={inputClass}
+                            value={keywordDraft}
+                            onChange={(e) => setKeywordDraft(e.target.value)}
+                            onKeyDown={onKeywordKeyDown}
+                            onBlur={() => addKeyword(keywordDraft)}
+                        />
+                        {form.errors.search_keywords && (
+                            <p className="mt-1 text-sm text-red-600">{form.errors.search_keywords}</p>
+                        )}
+                        <p className="mt-1 text-xs text-slate-500">
+                            Used for board search URLs and title matching. Same list as Job Feed keywords.
+                        </p>
+                    </div>
 
                     <div className="space-y-2 text-sm text-slate-700">
                         <label className="flex items-center gap-2">

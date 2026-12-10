@@ -23,6 +23,7 @@ class FilterSettingsTest extends TestCase
             'max_workers' => 8,
             'title_include_regex' => 'engineer',
             'title_exclude_regex' => 'intern',
+            'search_keywords' => ['software engineer', 'platform engineer'],
             'enabled_sources' => [$source],
         ], $overrides);
     }
@@ -54,6 +55,8 @@ class FilterSettingsTest extends TestCase
         $this->assertSame(14, $settings->max_post_age_days);
         $this->assertSame(8, $settings->max_workers);
         $this->assertSame('engineer', $settings->title_include_regex);
+        $this->assertSame(['software engineer', 'platform engineer'], $settings->search_keywords);
+        $this->assertSame(['software engineer', 'platform engineer'], $settings->toPythonConfig()['search_keywords']);
     }
 
     public function test_invalid_regex_is_rejected(): void
