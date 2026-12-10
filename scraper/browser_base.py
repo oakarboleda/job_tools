@@ -70,6 +70,37 @@ def _scroll_listing(page, passes: int = 4) -> None:
     page.wait_for_timeout(400)
 
 
+_RETRYABLE_NAV_ERRORS = (
+    "ERR_HTTP2_PROTOCOL_ERROR",
+    "ERR_QUIC_PROTOCOL_ERROR",
+    "ERR_CONNECTION_RESET",
+    "ERR_CONNECTION_CLOSED",
+    "ERR_NETWORK_CHANGED",
+    "ERR_TIMED_OUT",
+    "Timeout",
+)
+
+
+def _goto_with_retries(page, url: str, *, timeout: int = 35000, attempts: int = 3) -> None:
+    """Navigate with short retries for flaky HTTP/2 / bot-edge protocol failures."""
+    last_error: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=timeout)
+            return
+        except Exception as exc:  # noqa: BLE001 - surface final failure to caller
+            last_error = exc
+            message = str(exc)
+            retryable = any(token in message for token in _RETRYABLE_NAV_ERRORS)
+            if not retryable or attempt >= attempts:
+                raise
+            wait_ms = 800 * attempt
+            print(f"    ! navigation retry {attempt}/{attempts} after {message.splitlines()[0]}")
+            page.wait_for_timeout(wait_ms)
+    if last_error is not None:
+        raise last_error
+
+
 def scrape_board_with_playwright(
     context: BrowserContext,
     source_name: str,
@@ -103,7 +134,7 @@ def scrape_board_with_playwright(
 
     try:
         print(f"    → [{source_name}] opening {board_url}")
-        page.goto(board_url, wait_until="domcontentloaded", timeout=35000)
+        _goto_with_retries(page, board_url, timeout=35000)
         try:
             page.wait_for_load_state("networkidle", timeout=8000)
         except Exception:
@@ -129,7 +160,7 @@ def scrape_board_with_playwright(
         for job_url in candidates[:max_jobs]:
             try:
                 print(f"    → [{source_name}] detail {job_url}")
-                page.goto(job_url, wait_until="domcontentloaded", timeout=25000)
+                _goto_with_retries(page, job_url, timeout=25000)
                 page.wait_for_timeout(1200)
                 detail_soup = BeautifulSoup(page.content(), "html.parser")
                 ld = _extract_json_ld(detail_soup)

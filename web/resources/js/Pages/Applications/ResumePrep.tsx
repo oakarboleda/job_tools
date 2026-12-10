@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import BulletScore from '../../Components/BulletScore';
 import ResumeHistory, { type SavedResume } from '../../Components/ResumeHistory';
 import { cardClass, primaryButtonClass, secondaryButtonClass, selectClass } from '../../Components/styles';
@@ -9,6 +9,8 @@ import type { ContentLibrary } from '../../resume/library-types';
 import { sortEmploymentByDate } from '../../resume/library-sort';
 import { buildJdTermIndex, rankJobTitles, scoreBullet, type RankedBullet } from '../../resume/match';
 import { createGenerationId } from '../../resume/versioning';
+
+const ALWAYS_SELECTED_BULLETS = 3;
 
 type Props = {
     application: {
@@ -52,6 +54,10 @@ export default function ResumePrep({ application, profileLibrary, documents }: P
             .sort((left, right) => right.score - left.score);
     }, [application, profileLibrary]);
     const highestScore = ranked[0]?.score ?? 0;
+    const lockedIds = useMemo(
+        () => ranked.slice(0, ALWAYS_SELECTED_BULLETS).map(({ bullet }) => bullet.bulletId),
+        [ranked],
+    );
     const selectedTitle = rankedTitles.find((row) => row.title.id === titleId)?.title
         ?? rankedTitles[0]?.title;
     const visibleEmployment = sortEmploymentByDate(
@@ -66,7 +72,20 @@ export default function ResumePrep({ application, profileLibrary, documents }: P
     }
     const selected = ranked.filter(({ bullet }) => selectedIds.includes(bullet.bulletId));
 
+    useEffect(() => {
+        if (lockedIds.length === 0) {
+            return;
+        }
+        setSelectedIds((ids) => {
+            const missing = lockedIds.filter((id) => !ids.includes(id));
+            return missing.length === 0 ? ids : [...lockedIds, ...ids.filter((id) => !lockedIds.includes(id))];
+        });
+    }, [lockedIds]);
+
     function toggle(id: string) {
+        if (lockedIds.includes(id)) {
+            return;
+        }
         setSelectedIds((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id]);
         setGenerationId(null);
         setSaved(false);
@@ -105,7 +124,7 @@ export default function ResumePrep({ application, profileLibrary, documents }: P
             router.reload({ only: ['documents'] });
             setSaved(true);
             setGenerationId(null);
-            setSelectedIds([]);
+            setSelectedIds(lockedIds);
         } catch (failure) {
             setError(failure instanceof Error ? failure.message : 'Could not save the résumé.');
         } finally {
@@ -176,7 +195,8 @@ export default function ResumePrep({ application, profileLibrary, documents }: P
                     ) : (
                         <>
                             <p className="text-sm text-slate-600">
-                                Visible employment entries will be included. Choose the bullets you want under each role.
+                                Visible employment entries will be included. The top {ALWAYS_SELECTED_BULLETS} scoring
+                                bullets stay selected; choose any extra bullets under each role.
                             </p>
                             {visibleEmployment.map((role) => {
                                 const candidates = rankedByEmployment.get(role.employerId) ?? [];
@@ -191,14 +211,23 @@ export default function ResumePrep({ application, profileLibrary, documents }: P
                                             <p className="py-2 text-sm text-slate-600">No approved bullets for this role.</p>
                                         ) : (
                                             <div className="divide-y divide-slate-100">
-                                                {candidates.map(({ bullet, score }) => (
-                                                    <label key={bullet.bulletId} className="flex cursor-pointer items-start gap-3 py-2 text-sm">
-                                                        <input className="mt-1" type="checkbox" checked={selectedIds.includes(bullet.bulletId)}
-                                                            onChange={() => toggle(bullet.bulletId)} />
-                                                        <span className="min-w-0 flex-1 text-slate-900">{bullet.existingBullet}</span>
-                                                        <BulletScore score={score} max={highestScore} />
-                                                    </label>
-                                                ))}
+                                                {candidates.map(({ bullet, score }) => {
+                                                    const locked = lockedIds.includes(bullet.bulletId);
+                                                    return (
+                                                        <label key={bullet.bulletId} className={`flex items-start gap-3 py-2 text-sm ${locked ? '' : 'cursor-pointer'}`}>
+                                                            <input
+                                                                className="mt-1"
+                                                                type="checkbox"
+                                                                checked={selectedIds.includes(bullet.bulletId)}
+                                                                disabled={locked}
+                                                                onChange={() => toggle(bullet.bulletId)}
+                                                                title={locked ? 'Top-scoring bullet — always selected' : undefined}
+                                                            />
+                                                            <span className="min-w-0 flex-1 text-slate-900">{bullet.existingBullet}</span>
+                                                            <BulletScore score={score} max={highestScore} />
+                                                        </label>
+                                                    );
+                                                })}
                                             </div>
                                         )}
                                     </fieldset>
