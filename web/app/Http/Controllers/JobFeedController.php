@@ -2,11 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\UpdateScrapeFiltersRequest;
 use App\Models\AtsBoard;
 use App\Models\JobApplication;
 use App\Models\JobPosting;
-use App\Models\ScraperSetting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -21,28 +19,26 @@ class JobFeedController extends Controller
 
     public function index(Request $request): Response
     {
-        $settings = ScraperSetting::current();
-        $filters = $this->filtersFrom($request, $settings);
+        $filters = $this->filtersFrom($request);
         $userId = $request->user()->id;
 
         $query = JobPosting::query()->where('is_active', true);
 
-        if ($filters['keywords'] !== []) {
-            $query->where(function ($outer) use ($filters) {
-                foreach ($filters['keywords'] as $keyword) {
-                    $needle = '%'.$keyword.'%';
-                    $outer->orWhere(function ($q) use ($needle) {
-                        $q->where('title', 'like', $needle)
-                            ->orWhere('company', 'like', $needle)
-                            ->orWhere('location', 'like', $needle)
-                            ->orWhere('tags', 'like', $needle);
-                    });
-                }
+        if ($filters['search'] !== '') {
+            $needle = '%'.$filters['search'].'%';
+            $query->where(function ($q) use ($needle) {
+                $q->where('title', 'like', $needle)
+                    ->orWhere('company', 'like', $needle)
+                    ->orWhere('location', 'like', $needle)
+                    ->orWhere('tags', 'like', $needle);
             });
         }
 
-        if ($filters['sources'] !== []) {
-            $this->applySourceFilter($query, $filters['sources']);
+        if ($filters['source'] !== '') {
+            $query->where(function ($q) use ($filters) {
+                $q->where('ats', $filters['source'])
+                    ->orWhere('source', $filters['source']);
+            });
         }
 
         if ($filters['work_arrangement'] !== '') {
@@ -108,7 +104,7 @@ class JobFeedController extends Controller
         return Inertia::render('Jobs/Index', [
             'filters' => $filters,
             'jobs' => $jobs,
-            'scrapeSources' => $this->scrapeSourceOptions(),
+            'sources' => $this->sourceOptions(),
             'stats' => [
                 'active_jobs' => JobPosting::query()->where('is_active', true)->count(),
                 'remote_jobs' => JobPosting::query()->where('is_active', true)->where('work_arrangement', 'like', '%Remote%')->count(),
@@ -120,21 +116,6 @@ class JobFeedController extends Controller
             'selectedStatus' => $selectedStatus,
             'statuses' => JobApplication::STATUSES,
         ]);
-    }
-
-    public function updateScrapeFilters(UpdateScrapeFiltersRequest $request): RedirectResponse
-    {
-        $data = $request->validated();
-        $validSources = array_keys(config('scraper.sources', []));
-
-        ScraperSetting::current()->update([
-            'search_keywords' => array_values($data['keywords']),
-            'remote_only' => ($data['work_arrangement'] ?? '') === 'remote',
-            'max_post_age_days' => ScraperSetting::maxAgeFromRecency($data['recency']),
-            'enabled_sources' => array_values(array_intersect($data['enabled_sources'] ?? [], $validSources)),
-        ]);
-
-        return back()->with('success', 'Scrape filters saved. Upcoming runs will use these settings.');
     }
 
     public function prepareResume(Request $request, JobPosting $job): RedirectResponse
@@ -181,61 +162,17 @@ class JobFeedController extends Controller
     }
 
     /**
-     * @return array{
-     *     keywords: list<string>,
-     *     sources: list<string>,
-     *     work_arrangement: string,
-     *     recency: string,
-     *     sort: string,
-     *     hide_dismissed: bool,
-     *     hide_applied: bool
-     * }
+     * @return array{search: string, source: string, work_arrangement: string, recency: string, sort: string, hide_dismissed: bool, hide_applied: bool}
      */
-    private function filtersFrom(Request $request, ScraperSetting $settings): array
+    private function filtersFrom(Request $request): array
     {
-        $hasScrapeOverrides = $request->query->has('keywords')
-            || $request->query->has('search')
-            || $request->query->has('sources')
-            || $request->query->has('source')
-            || $request->query->has('work_arrangement')
-            || $request->query->has('recency');
-
-        $keywords = $this->keywordsFromRequest($request);
-        $sources = $this->sourcesFromRequest($request);
-        $workArrangement = $this->stringParam($request, 'work_arrangement');
         $recency = $this->stringParam($request, 'recency');
         $sort = $this->stringParam($request, 'sort');
 
-        if (! $hasScrapeOverrides) {
-            $keywords = $settings->normalizedKeywords();
-            $sources = array_values(array_filter(
-                $settings->enabled_sources ?? [],
-                fn ($key) => is_string($key) && array_key_exists($key, config('scraper.sources', []))
-            ));
-            $workArrangement = $settings->remote_only ? 'remote' : '';
-            $recency = ScraperSetting::recencyFromMaxAge((int) $settings->max_post_age_days);
-        } else {
-            if ($keywords === [] && ! $request->query->has('keywords') && ! $request->query->has('search')) {
-                $keywords = $settings->normalizedKeywords();
-            }
-            if ($sources === [] && ! $request->query->has('sources') && ! $request->query->has('source')) {
-                $sources = array_values(array_filter(
-                    $settings->enabled_sources ?? [],
-                    fn ($key) => is_string($key) && array_key_exists($key, config('scraper.sources', []))
-                ));
-            }
-            if ($workArrangement === '' && ! $request->query->has('work_arrangement')) {
-                $workArrangement = $settings->remote_only ? 'remote' : '';
-            }
-            if ($recency === '' && ! $request->query->has('recency')) {
-                $recency = ScraperSetting::recencyFromMaxAge((int) $settings->max_post_age_days);
-            }
-        }
-
         return [
-            'keywords' => $keywords,
-            'sources' => $sources,
-            'work_arrangement' => $workArrangement,
+            'search' => $this->stringParam($request, 'search'),
+            'source' => $this->stringParam($request, 'source'),
+            'work_arrangement' => $this->stringParam($request, 'work_arrangement'),
             'recency' => in_array($recency, self::RECENCY, true) ? $recency : 'all',
             'sort' => in_array($sort, self::SORTS, true) ? $sort : 'posted_at_desc',
             'hide_dismissed' => $request->boolean('hide_dismissed', true),
@@ -244,111 +181,19 @@ class JobFeedController extends Controller
     }
 
     /**
-     * @return list<string>
-     */
-    private function keywordsFromRequest(Request $request): array
-    {
-        $raw = $request->query('keywords');
-        $keywords = [];
-
-        if (is_array($raw)) {
-            foreach ($raw as $keyword) {
-                if (is_string($keyword) && trim($keyword) !== '') {
-                    $keywords[] = trim($keyword);
-                }
-            }
-        } elseif (is_string($raw) && trim($raw) !== '') {
-            foreach (preg_split('/\s*,\s*/', $raw) ?: [] as $keyword) {
-                if ($keyword !== '') {
-                    $keywords[] = $keyword;
-                }
-            }
-        }
-
-        $legacySearch = $this->stringParam($request, 'search');
-        if ($legacySearch !== '') {
-            $keywords[] = $legacySearch;
-        }
-
-        return array_values(array_unique($keywords));
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function sourcesFromRequest(Request $request): array
-    {
-        $valid = array_keys(config('scraper.sources', []));
-        $raw = $request->query('sources');
-        $sources = [];
-
-        if (is_array($raw)) {
-            foreach ($raw as $source) {
-                if (is_string($source) && in_array($source, $valid, true)) {
-                    $sources[] = $source;
-                }
-            }
-        } elseif (is_string($raw) && $raw !== '') {
-            foreach (preg_split('/\s*,\s*/', $raw) ?: [] as $source) {
-                if (in_array($source, $valid, true)) {
-                    $sources[] = $source;
-                }
-            }
-        }
-
-        $legacy = $this->stringParam($request, 'source');
-        if ($legacy !== '' && in_array($legacy, $valid, true)) {
-            $sources[] = $legacy;
-        }
-
-        return array_values(array_unique($sources));
-    }
-
-    /**
-     * @param  \Illuminate\Database\Eloquent\Builder<\App\Models\JobPosting>  $query
-     * @param  list<string>  $sourceKeys
-     */
-    private function applySourceFilter($query, array $sourceKeys): void
-    {
-        $atsProviders = array_keys(config('scraper.ats_providers', []));
-        $sourceMeta = config('scraper.sources', []);
-
-        $query->where(function ($outer) use ($sourceKeys, $atsProviders, $sourceMeta) {
-            foreach ($sourceKeys as $key) {
-                if ($key === 'ats_direct') {
-                    $outer->orWhere(function ($q) use ($atsProviders) {
-                        $q->whereIn('ats', $atsProviders)
-                            ->orWhereIn('source', $atsProviders);
-                    });
-
-                    continue;
-                }
-
-                $name = (string) ($sourceMeta[$key]['name'] ?? $key);
-                $outer->orWhere(function ($q) use ($key, $name) {
-                    $q->where('ats', $key)
-                        ->orWhere('source', $key)
-                        ->orWhere('ats', $name)
-                        ->orWhere('source', $name);
-                });
-            }
-        });
-    }
-
-    /**
      * @return array<int, array{value: string, label: string}>
      */
-    private function scrapeSourceOptions(): array
+    private function sourceOptions(): array
     {
-        $options = [];
-        foreach (config('scraper.sources', []) as $key => $meta) {
-            $options[] = [
-                'value' => (string) $key,
-                'label' => (string) ($meta['name'] ?? $key),
-            ];
-        }
-
-        return $options;
+        return JobPosting::query()
+            ->where('is_active', true)
+            ->selectRaw('COALESCE(ats, source) as value, source')
+            ->distinct()
+            ->orderBy('source')
+            ->get()
+            ->map(fn ($row) => ['value' => (string) $row->value, 'label' => (string) $row->source])
+            ->values()
+            ->all();
     }
 
     /**

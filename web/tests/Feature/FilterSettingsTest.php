@@ -21,9 +21,9 @@ class FilterSettingsTest extends TestCase
             'usa_only' => false,
             'max_post_age_days' => 14,
             'max_workers' => 8,
-            'title_include_regex' => 'engineer',
-            'title_exclude_regex' => 'intern',
             'search_keywords' => ['software engineer', 'platform engineer'],
+            'title_include_keywords' => ['software engineer', 'swe'],
+            'title_exclude_keywords' => ['intern', 'manager'],
             'enabled_sources' => [$source],
         ], $overrides);
     }
@@ -36,7 +36,8 @@ class FilterSettingsTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Settings/Index')
                 ->has('settings')
-                ->has('defaults.title_include_regex')
+                ->has('defaults.title_include_keywords')
+                ->has('defaults.title_exclude_keywords')
                 ->has('groups.api')
             );
     }
@@ -48,24 +49,26 @@ class FilterSettingsTest extends TestCase
         $this->actingAs($user)
             ->put('/settings', $this->validPayload())
             ->assertRedirect()
-            ->assertSessionHas('success');
+            ->assertSessionHas('success', 'Scraper filter saved. Upcoming scrape runs will use these rules.');
 
         $settings = ScraperSetting::current()->fresh();
         $this->assertTrue($settings->remote_only);
         $this->assertSame(14, $settings->max_post_age_days);
         $this->assertSame(8, $settings->max_workers);
-        $this->assertSame('engineer', $settings->title_include_regex);
         $this->assertSame(['software engineer', 'platform engineer'], $settings->search_keywords);
-        $this->assertSame(['software engineer', 'platform engineer'], $settings->toPythonConfig()['search_keywords']);
+        $this->assertSame(['software engineer', 'swe'], $settings->title_include_keywords);
+        $this->assertSame(['intern', 'manager'], $settings->title_exclude_keywords);
+        $this->assertSame(['software engineer', 'swe'], $settings->toPythonConfig()['title_include_keywords']);
+        $this->assertStringContainsString('software engineer', $settings->toPythonConfig()['title_include_regex']);
     }
 
-    public function test_invalid_regex_is_rejected(): void
+    public function test_empty_title_include_is_rejected(): void
     {
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->put('/settings', $this->validPayload(['title_include_regex' => '(unclosed']))
-            ->assertSessionHasErrors('title_include_regex');
+            ->put('/settings', $this->validPayload(['title_include_keywords' => []]))
+            ->assertSessionHasErrors('title_include_keywords');
     }
 
     public function test_out_of_range_numbers_are_rejected(): void

@@ -93,15 +93,19 @@ class ResumeDocumentIdempotencyTest extends TestCase
         $this->assertSame('interviewing', $application->fresh()->status);
 
         $library = [
-            'jobTitles' => [], 'keywords' => [], 'bulletKeywords' => [],
+            'jobTitles' => [
+                ['id' => 'title-se', 'jobTitle' => 'Software Engineer', 'approved' => 'yes'],
+                ['id' => 'title-pm', 'jobTitle' => 'Product Manager', 'approved' => 'yes'],
+            ],
+            'keywords' => [], 'bulletKeywords' => [],
             'skills' => [
                 ['skillId' => 'php', 'skill' => 'PHP', 'verified' => 'yes'],
                 ['skillId' => 'unverified', 'skill' => 'Unverified skill'],
             ],
             'summaries' => [['summaryId' => 'summary', 'summary' => 'Built reporting tools <safely>.', 'status' => 'approved']],
             'employment' => [
-                ['employerId' => 'role', 'company' => 'Previous employer'],
-                ['employerId' => 'another-role', 'company' => 'Earlier employer'],
+                ['employerId' => 'role', 'company' => 'Previous employer', 'originalTitle' => 'Backend Engineer'],
+                ['employerId' => 'another-role', 'company' => 'Earlier employer', 'originalTitle' => 'Developer'],
             ],
             'bullets' => [
                 ['bulletId' => 'first', 'employerId' => 'role', 'existingBullet' => 'Built reports.', 'status' => 'approved'],
@@ -110,8 +114,13 @@ class ResumeDocumentIdempotencyTest extends TestCase
         ];
         $this->actingAs($owner)->put('/profile/library', ['library' => $library])->assertSessionHasNoErrors();
         $bullet = $owner->profileBullets()->where('existing_bullet', 'Built reports.')->firstOrFail();
+        $title = $owner->profileJobTitles()->where('job_title', 'Software Engineer')->firstOrFail();
         $url = "/applications/{$application->id}/resume/profile";
-        $payload = ['generationId' => (string) Str::uuid(), 'bullets' => [['id' => $bullet->id, 'score' => 18.25]]];
+        $payload = [
+            'generationId' => (string) Str::uuid(),
+            'titleId' => $title->id,
+            'bullets' => [['id' => $bullet->id, 'score' => 18.25]],
+        ];
 
         $response = $this->postJson($url, $payload)->assertOk()
             ->assertJsonPath('document.bullets.0.text', 'Built reports.')
@@ -123,14 +132,21 @@ class ResumeDocumentIdempotencyTest extends TestCase
         $this->assertDatabaseCount('resume_documents', 1);
         $this->get($documentUrl)->assertInertia(fn (Assert $page) => $page
             ->component('Profile/ResumeDocument')
-            ->where('title', 'Engineer')
-            ->where('documentHtml', fn (string $html): bool => str_contains($html, 'Earlier employer')
+            ->where('title', 'Software Engineer')
+            ->where('advertisedTitle', 'Engineer')
+            ->has('downloadUrl')
+            ->where('documentHtml', fn (string $html): bool => str_contains($html, 'Software Engineer')
+                && str_contains($html, 'Earlier employer · Developer')
+                && str_contains($html, 'Previous employer · Backend Engineer')
                 && str_contains($html, 'Built reports.')
                 && str_contains($html, 'Built reporting tools &lt;safely&gt;.')
                 && str_contains($html, 'PHP')
                 && ! str_contains($html, 'Unverified skill')
                 && ! str_contains($html, 'Built dashboards.'))
             ->etc());
+        $this->get(route('profile.documents.download', ResumeDocument::query()->sole(), absolute: false))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
         $this->get('/profile')->assertInertia(fn (Assert $page) => $page
             ->has('documents', 1)->where('documents.0.bullets.0.score', 18.25)->etc());
         $this->get("/applications/{$application->id}/resume")->assertInertia(fn (Assert $page) => $page

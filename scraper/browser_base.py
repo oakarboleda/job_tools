@@ -61,6 +61,15 @@ def _extract_json_ld(soup: BeautifulSoup) -> dict:
     return {}
 
 
+def _scroll_listing(page, passes: int = 4) -> None:
+    """Scroll the board page so lazy-loaded job cards appear before capture."""
+    for _ in range(max(1, passes)):
+        page.evaluate("window.scrollBy(0, Math.max(600, window.innerHeight * 0.9))")
+        page.wait_for_timeout(700)
+    page.evaluate("window.scrollTo(0, 0)")
+    page.wait_for_timeout(400)
+
+
 def scrape_board_with_playwright(
     context: BrowserContext,
     source_name: str,
@@ -69,6 +78,10 @@ def scrape_board_with_playwright(
     seen_urls: set[str],
     max_jobs: int = 15,
 ) -> list[JobPost]:
+    """
+    Open a job board in Playwright, walk listing + detail pages, and capture
+    JobPost rows from links / JSON-LD / intercepted JSON responses.
+    """
     results: list[JobPost] = []
     intercepted: list[dict] = []
     page = context.new_page()
@@ -89,8 +102,14 @@ def scrape_board_with_playwright(
     page.on("response", on_response)
 
     try:
+        print(f"    → [{source_name}] opening {board_url}")
         page.goto(board_url, wait_until="domcontentloaded", timeout=35000)
-        page.wait_for_timeout(3000)
+        try:
+            page.wait_for_load_state("networkidle", timeout=8000)
+        except Exception:
+            page.wait_for_timeout(2500)
+
+        _scroll_listing(page)
 
         soup = BeautifulSoup(page.content(), "html.parser")
         regex = re.compile(link_pattern, re.IGNORECASE)
@@ -105,8 +124,11 @@ def scrape_board_with_playwright(
                 local_seen.add(full_url)
                 candidates.append(full_url)
 
+        print(f"    → [{source_name}] found {len(candidates)} listing links")
+
         for job_url in candidates[:max_jobs]:
             try:
+                print(f"    → [{source_name}] detail {job_url}")
                 page.goto(job_url, wait_until="domcontentloaded", timeout=25000)
                 page.wait_for_timeout(1200)
                 detail_soup = BeautifulSoup(page.content(), "html.parser")
@@ -146,6 +168,7 @@ def scrape_board_with_playwright(
 
         # Fallback to intercepted SPA JSON payloads if no <a> links matched
         if not results and intercepted:
+            print(f"    → [{source_name}] falling back to {len(intercepted)} intercepted JSON jobs")
             for item in intercepted[:max_jobs]:
                 title = item.get("title") or item.get("job_title") or item.get("name") or ""
                 job_url = item.get("url") or item.get("apply_url") or item.get("job_url") or board_url

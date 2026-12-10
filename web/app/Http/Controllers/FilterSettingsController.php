@@ -17,11 +17,14 @@ class FilterSettingsController extends Controller
             $groups[$meta['group'] ?? 'api'][] = ['key' => $key, 'name' => $meta['name']];
         }
 
+        $settings = ScraperSetting::current();
+
         return Inertia::render('Settings/Index', [
-            'settings' => ScraperSetting::current()->toPythonConfig(),
+            'settings' => $settings->toPythonConfig(),
             'defaults' => [
-                'title_include_regex' => ScraperSetting::DEFAULT_TITLE_INCLUDE_REGEX,
-                'title_exclude_regex' => ScraperSetting::DEFAULT_TITLE_EXCLUDE_REGEX,
+                'search_keywords' => ScraperSetting::DEFAULT_SEARCH_KEYWORDS,
+                'title_include_keywords' => ScraperSetting::DEFAULT_TITLE_INCLUDE_KEYWORDS,
+                'title_exclude_keywords' => ScraperSetting::DEFAULT_TITLE_EXCLUDE_KEYWORDS,
             ],
             'groups' => $groups,
         ]);
@@ -31,18 +34,24 @@ class FilterSettingsController extends Controller
     {
         $data = $request->validated();
         $validSources = array_keys(config('scraper.sources', []));
+        $titleInclude = array_values($data['title_include_keywords']);
+        $titleExclude = array_values($data['title_exclude_keywords'] ?? []);
 
         ScraperSetting::current()->update([
             'remote_only' => $data['remote_only'],
             'usa_only' => $data['usa_only'],
             'max_post_age_days' => $data['max_post_age_days'],
             'max_workers' => $data['max_workers'],
-            'title_include_regex' => trim($data['title_include_regex']),
-            'title_exclude_regex' => trim($data['title_exclude_regex']),
             'search_keywords' => array_values($data['search_keywords']),
+            'title_include_keywords' => $titleInclude,
+            'title_exclude_keywords' => $titleExclude,
+            'title_include_regex' => ScraperSetting::keywordsToRegex($titleInclude),
+            'title_exclude_regex' => $titleExclude === []
+                ? '(?!)'
+                : ScraperSetting::keywordsToRegex($titleExclude),
             'enabled_sources' => array_values(array_intersect($data['enabled_sources'] ?? [], $validSources)),
         ]);
 
-        return back()->with('success', 'Settings saved. Upcoming scrape runs will use these filters.');
+        return back()->with('success', 'Scraper filter saved. Upcoming scrape runs will use these rules.');
     }
 }

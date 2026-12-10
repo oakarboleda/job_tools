@@ -17,7 +17,7 @@ class ResumeTemplate
         }
 
         $experience = array_map(fn (array $employment): array => [
-            'heading' => $this->join([$employment['originalTitle'], $employment['company']]),
+            'heading' => $this->join([$employment['company'], $employment['originalTitle']]),
             'details' => $this->join([
                 $this->join([$employment['start'], $employment['end']], ' – '),
                 $employment['location'] ?? null,

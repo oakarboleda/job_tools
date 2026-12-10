@@ -612,6 +612,29 @@ function scoreTextAgainstJd(
   return scoreTextAgainstIndex(text, termIndex).score;
 }
 
+/** Rank approved profile job titles for a résumé headline against a posting. */
+export function rankJobTitles(
+  library: ContentLibrary,
+  advertisedTitle: string,
+  required: string,
+  preferred: string,
+  description: string,
+  index?: JdTermIndex,
+): Array<{ title: JobTitleRow; score: number }> {
+  const termIndex = index ?? buildJdTermIndex(required, preferred, description, library.keywords);
+  const full = [required, preferred, description].filter((part) => part.trim()).join("\n");
+
+  return library.jobTitles
+    .filter((row) => isApproved(row.approved))
+    .map((title) => ({
+      title,
+      score:
+        (normalize(title.jobTitle) === normalize(advertisedTitle) ? 100 : 0) +
+        scoreTextAgainstJd(title.jobTitle, required, preferred, full, library.keywords, termIndex),
+    }))
+    .sort((a, b) => b.score - a.score || a.title.id.localeCompare(b.title.id));
+}
+
 /** Score an approved skill against the JD index; direct name hits get an extra boost. */
 export function scoreSkill(
   skill: SkillRow,

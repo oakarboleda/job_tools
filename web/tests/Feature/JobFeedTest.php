@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\JobApplication;
-use App\Models\ScraperSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -29,70 +28,15 @@ class JobFeedTest extends TestCase
                 ->component('Jobs/Index')
                 ->has('jobs.data', 1)
                 ->where('jobs.data.0.title', 'Senior Laravel Engineer')
-                ->where('filters.keywords', ['laravel'])
+                ->where('filters.search', 'laravel')
             );
-    }
-
-    public function test_empty_job_feed_hydrates_scrape_filters_from_settings(): void
-    {
-        $user = User::factory()->create();
-        ScraperSetting::current()->update([
-            'search_keywords' => ['platform engineer'],
-            'remote_only' => true,
-            'max_post_age_days' => 1,
-            'enabled_sources' => ['ats_direct'],
-        ]);
-
-        $this->makeJob(['title' => 'Platform Engineer']);
-        $this->makeJob(['title' => 'Data Analyst']);
-
-        $this->actingAs($user)
-            ->get('/jobs')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('filters.keywords', ['platform engineer'])
-                ->where('filters.work_arrangement', 'remote')
-                ->where('filters.recency', '24h')
-                ->where('filters.sources', ['ats_direct'])
-                ->has('jobs.data', 1)
-                ->where('jobs.data.0.title', 'Platform Engineer')
-            );
-    }
-
-    public function test_saving_scrape_filters_updates_scraper_settings(): void
-    {
-        $user = User::factory()->create();
-
-        $this->actingAs($user)
-            ->put('/jobs/scrape-filters', [
-                'keywords' => ['backend engineer', 'staff engineer'],
-                'work_arrangement' => 'remote',
-                'recency' => '7d',
-                'enabled_sources' => ['dailyremote', 'ats_direct'],
-            ])
-            ->assertRedirect()
-            ->assertSessionHas('success');
-
-        $settings = ScraperSetting::current()->fresh();
-        $this->assertSame(['backend engineer', 'staff engineer'], $settings->search_keywords);
-        $this->assertTrue($settings->remote_only);
-        $this->assertSame(7, $settings->max_post_age_days);
-        $this->assertSame(['dailyremote', 'ats_direct'], $settings->enabled_sources);
-        $this->assertContains('backend engineer', $settings->toPythonConfig()['search_keywords']);
     }
 
     public function test_hide_dismissed_defaults_on_and_can_be_turned_off(): void
     {
         $user = User::factory()->create();
-        ScraperSetting::current()->update([
-            'search_keywords' => ['software engineer'],
-            'remote_only' => false,
-            'max_post_age_days' => 14,
-            'enabled_sources' => ['ats_direct'],
-        ]);
-
-        $dismissed = $this->makeJob(['title' => 'Dismissed Software Engineer']);
-        $this->makeJob(['title' => 'Open Software Engineer']);
+        $dismissed = $this->makeJob(['title' => 'Dismissed role']);
+        $this->makeJob(['title' => 'Open role']);
 
         JobApplication::create([
             'user_id' => $user->id,
@@ -100,10 +44,10 @@ class JobFeedTest extends TestCase
             'status' => 'dismissed',
         ]);
 
-        $this->actingAs($user)->get('/jobs?keywords[]=software%20engineer&work_arrangement=&recency=all&sources[]=ats_direct')
-            ->assertInertia(fn (Assert $page) => $page->has('jobs.data', 1)->where('jobs.data.0.title', 'Open Software Engineer'));
+        $this->actingAs($user)->get('/jobs')
+            ->assertInertia(fn (Assert $page) => $page->has('jobs.data', 1)->where('jobs.data.0.title', 'Open role'));
 
-        $this->actingAs($user)->get('/jobs?keywords[]=software%20engineer&work_arrangement=&recency=all&sources[]=ats_direct&hide_dismissed=0')
+        $this->actingAs($user)->get('/jobs?hide_dismissed=0')
             ->assertInertia(fn (Assert $page) => $page->has('jobs.data', 2));
     }
 
@@ -112,7 +56,7 @@ class JobFeedTest extends TestCase
         $user = User::factory()->create();
         $job = $this->makeJob(['title' => 'Platform Engineer', 'description' => 'Own the deploy pipeline.']);
 
-        $this->actingAs($user)->get('/jobs?job='.$job->id.'&keywords[]=Platform%20Engineer&work_arrangement=&recency=all&sources[]=ats_direct')
+        $this->actingAs($user)->get('/jobs?job='.$job->id)
             ->assertInertia(fn (Assert $page) => $page
                 ->where('selectedJob.id', $job->id)
                 ->where('selectedJob.description', 'Own the deploy pipeline.')
@@ -160,5 +104,14 @@ class JobFeedTest extends TestCase
             ->assertSessionHasErrors('status');
 
         $this->assertDatabaseCount('job_applications', 0);
+    }
+
+    public function test_scraper_filters_redirect_alias_goes_to_settings(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get('/scraper-filters')
+            ->assertRedirect('/settings');
     }
 }

@@ -1,5 +1,5 @@
-import { router } from '@inertiajs/react';
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Link, router } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import Pagination from '../../Components/Pagination';
 import { formatDateTime, timeAgo } from '../../Components/format';
 import {
@@ -16,7 +16,7 @@ import type { JobDetail, JobFilters, JobStats, JobSummary, Option, Paginated } f
 type Props = {
     filters: JobFilters;
     jobs: Paginated<JobSummary>;
-    scrapeSources: Option[];
+    sources: Option[];
     stats: JobStats;
     applicationStatuses: Record<string, string>;
     selectedJob: JobDetail | null;
@@ -45,41 +45,21 @@ const ARRANGEMENT_OPTIONS = [
     { value: 'onsite', label: 'On-site' },
 ];
 
-function sameStringLists(a: string[], b: string[]): boolean {
-    if (a.length !== b.length) {
-        return false;
-    }
-
-    return a.every((value, index) => value === b[index]);
-}
-
 export default function Index({
     filters,
     jobs,
-    scrapeSources,
+    sources,
     stats,
     applicationStatuses,
     selectedJob,
     selectedStatus,
     statuses,
 }: Props) {
-    const [keywords, setKeywords] = useState(filters.keywords);
-    const [keywordDraft, setKeywordDraft] = useState('');
-    const [sources, setSources] = useState(filters.sources);
-    const skipNextSave = useRef(true);
+    const [search, setSearch] = useState(filters.search);
 
     // `job` keeps the detail drawer open while filters change; pass undefined to close it.
     const visit = (next: Partial<JobFilters>, job?: number) => {
-        const merged: JobFilters = { ...filters, ...next };
-        const query: Record<string, string | number | boolean | string[]> = {
-            keywords: merged.keywords,
-            sources: merged.sources,
-            work_arrangement: merged.work_arrangement,
-            recency: merged.recency,
-            sort: merged.sort,
-            hide_dismissed: merged.hide_dismissed,
-            hide_applied: merged.hide_applied,
-        };
+        const query: Record<string, string | number | boolean> = { ...filters, ...next };
 
         if (job !== undefined) {
             query.job = job;
@@ -91,98 +71,14 @@ export default function Index({
     const keepJob = selectedJob?.id;
 
     useEffect(() => {
-        setKeywords(filters.keywords);
-        setSources(filters.sources);
-        skipNextSave.current = true;
-    }, [filters.keywords, filters.sources, filters.work_arrangement, filters.recency]);
-
-    useEffect(() => {
-        if (skipNextSave.current) {
-            skipNextSave.current = false;
+        if (search === filters.search) {
             return;
         }
 
-        if (sameStringLists(keywords, filters.keywords) && sameStringLists(sources, filters.sources)) {
-            return;
-        }
-
-        if (keywords.length === 0) {
-            return;
-        }
-
-        const timer = window.setTimeout(() => {
-            visit({ keywords, sources }, keepJob);
-            router.put(
-                '/jobs/scrape-filters',
-                {
-                    keywords,
-                    work_arrangement: filters.work_arrangement,
-                    recency: filters.recency,
-                    enabled_sources: sources,
-                },
-                { preserveScroll: true, preserveState: true },
-            );
-        }, 400);
+        const timer = window.setTimeout(() => visit({ search }, keepJob), 300);
 
         return () => window.clearTimeout(timer);
-    }, [keywords, sources]);
-
-    const commitScrapeFilters = (next: Partial<JobFilters>) => {
-        const merged: JobFilters = {
-            ...filters,
-            keywords,
-            sources,
-            ...next,
-        };
-
-        visit(merged, keepJob);
-        router.put(
-            '/jobs/scrape-filters',
-            {
-                keywords: merged.keywords,
-                work_arrangement: merged.work_arrangement,
-                recency: merged.recency,
-                enabled_sources: merged.sources,
-            },
-            { preserveScroll: true, preserveState: true },
-        );
-    };
-
-    const addKeyword = (raw: string) => {
-        const value = raw.trim();
-        if (value === '') {
-            return;
-        }
-
-        if (keywords.some((existing) => existing.toLowerCase() === value.toLowerCase())) {
-            setKeywordDraft('');
-            return;
-        }
-
-        setKeywords([...keywords, value]);
-        setKeywordDraft('');
-    };
-
-    const removeKeyword = (value: string) => {
-        if (keywords.length <= 1) {
-            return;
-        }
-
-        setKeywords(keywords.filter((keyword) => keyword !== value));
-    };
-
-    const onKeywordKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === 'Enter' || event.key === ',') {
-            event.preventDefault();
-            addKeyword(keywordDraft);
-        } else if (event.key === 'Backspace' && keywordDraft === '' && keywords.length > 0) {
-            removeKeyword(keywords[keywords.length - 1]);
-        }
-    };
-
-    const toggleSource = (value: string, enabled: boolean) => {
-        setSources(enabled ? [...sources, value] : sources.filter((existing) => existing !== value));
-    };
+    }, [search]);
 
     const setStatus = (jobId: number, status: string) => {
         router.post(`/jobs/${jobId}/status`, { status }, { preserveScroll: true, preserveState: true });
@@ -216,13 +112,18 @@ export default function Index({
         router.get('/jobs', {}, { preserveState: true, replace: true });
     };
 
-    const onKeywordSubmit = (event: FormEvent) => {
-        event.preventDefault();
-        addKeyword(keywordDraft);
-    };
-
     return (
         <AppLayout title="Job Feed">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-slate-500">
+                    Browse jobs already found by scrapes. Change what gets collected on{' '}
+                    <Link href="/settings" className="font-medium text-indigo-600 hover:text-indigo-500">
+                        Scraper Filter
+                    </Link>
+                    .
+                </p>
+            </div>
+
             <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
                 {[
                     { label: 'Active jobs', value: stats.active_jobs },
@@ -239,56 +140,39 @@ export default function Index({
 
             <div className="mt-6 grid gap-6 lg:grid-cols-[18rem_1fr]">
                 <aside className={`${cardClass} h-fit space-y-4 p-4`}>
-                    <p className="text-xs text-slate-500">
-                        Keywords, arrangement, posted window, and sources also drive the next scrape.
-                    </p>
+                    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Browse filters</p>
 
                     <div>
-                        <label htmlFor="keyword-draft" className="mb-1 block text-xs font-medium text-slate-600">
-                            Keywords
+                        <label htmlFor="search" className="mb-1 block text-xs font-medium text-slate-600">
+                            Search
                         </label>
-                        <div className="mb-2 flex flex-wrap gap-1.5">
-                            {keywords.map((keyword) => (
-                                <button
-                                    key={keyword}
-                                    type="button"
-                                    onClick={() => removeKeyword(keyword)}
-                                    className="cursor-pointer rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200"
-                                    title="Remove keyword"
-                                >
-                                    {keyword} ×
-                                </button>
-                            ))}
-                        </div>
-                        <form onSubmit={onKeywordSubmit} className="flex gap-2">
-                            <input
-                                id="keyword-draft"
-                                type="text"
-                                placeholder="Add keyword…"
-                                className={inputClass}
-                                value={keywordDraft}
-                                onChange={(e) => setKeywordDraft(e.target.value)}
-                                onKeyDown={onKeywordKeyDown}
-                                onBlur={() => addKeyword(keywordDraft)}
-                            />
-                        </form>
+                        <input
+                            id="search"
+                            type="search"
+                            placeholder="Title, company, location…"
+                            className={inputClass}
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                        />
                     </div>
 
                     <div>
-                        <p className="mb-1 block text-xs font-medium text-slate-600">Sources</p>
-                        <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-md border border-slate-200 p-2">
-                            {scrapeSources.map((source) => (
-                                <label key={source.value} className="flex items-center gap-2 text-sm text-slate-700">
-                                    <input
-                                        type="checkbox"
-                                        className="rounded border-slate-300"
-                                        checked={sources.includes(source.value)}
-                                        onChange={(e) => toggleSource(source.value, e.target.checked)}
-                                    />
+                        <label htmlFor="source" className="mb-1 block text-xs font-medium text-slate-600">
+                            Source
+                        </label>
+                        <select
+                            id="source"
+                            className={selectClass}
+                            value={filters.source}
+                            onChange={(e) => visit({ source: e.target.value }, keepJob)}
+                        >
+                            <option value="">All sources</option>
+                            {sources.map((source) => (
+                                <option key={source.value} value={source.value}>
                                     {source.label}
-                                </label>
+                                </option>
                             ))}
-                        </div>
+                        </select>
                     </div>
 
                     <div>
@@ -299,7 +183,7 @@ export default function Index({
                             id="work_arrangement"
                             className={selectClass}
                             value={filters.work_arrangement}
-                            onChange={(e) => commitScrapeFilters({ work_arrangement: e.target.value })}
+                            onChange={(e) => visit({ work_arrangement: e.target.value }, keepJob)}
                         >
                             {ARRANGEMENT_OPTIONS.map((option) => (
                                 <option key={option.value} value={option.value}>
@@ -317,7 +201,7 @@ export default function Index({
                             id="recency"
                             className={selectClass}
                             value={filters.recency}
-                            onChange={(e) => commitScrapeFilters({ recency: e.target.value })}
+                            onChange={(e) => visit({ recency: e.target.value }, keepJob)}
                         >
                             {RECENCY_OPTIONS.map((option) => (
                                 <option key={option.value} value={option.value}>
@@ -367,7 +251,7 @@ export default function Index({
                     </div>
 
                     <button type="button" onClick={resetFilters} className={`${secondaryButtonClass} w-full`}>
-                        Reset filters
+                        Reset browse filters
                     </button>
                 </aside>
 
@@ -377,9 +261,19 @@ export default function Index({
                     </div>
 
                     {jobs.data.length === 0 && (
-                        <div className={`${cardClass} p-10 text-center text-sm text-slate-500`}>
-                            No jobs match these filters yet. Try widening the posted window or run a scrape from the
-                            Scrape Monitor.
+                        <div className={`${cardClass} space-y-3 p-10 text-center text-sm text-slate-500`}>
+                            <p>No jobs match these browse filters yet.</p>
+                            <p>
+                                Set what to collect on{' '}
+                                <Link href="/settings" className="font-medium text-indigo-600 hover:text-indigo-500">
+                                    Scraper Filter
+                                </Link>
+                                , then run a scrape from the{' '}
+                                <Link href="/runs" className="font-medium text-indigo-600 hover:text-indigo-500">
+                                    Scrape Monitor
+                                </Link>
+                                .
+                            </p>
                         </div>
                     )}
 

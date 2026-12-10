@@ -7,8 +7,9 @@ import type { SettingsForm, SourceGroupKey, SourceOption } from '../../types';
 type Props = {
     settings: SettingsForm;
     defaults: {
-        title_include_regex: string;
-        title_exclude_regex: string;
+        search_keywords: string[];
+        title_include_keywords: string[];
+        title_exclude_keywords: string[];
     };
     groups: Record<SourceGroupKey, SourceOption[]>;
 };
@@ -23,49 +24,58 @@ const GROUP_META: { key: SourceGroupKey; label: string; hint: string }[] = [
     },
 ];
 
+type KeywordField = 'search_keywords' | 'title_include_keywords' | 'title_exclude_keywords';
+
 export default function Index({ settings, defaults, groups }: Props) {
     const form = useForm<SettingsForm>({
         ...settings,
         search_keywords: settings.search_keywords ?? [],
+        title_include_keywords: settings.title_include_keywords ?? [],
+        title_exclude_keywords: settings.title_exclude_keywords ?? [],
     });
-    const [keywordDraft, setKeywordDraft] = useState('');
+    const [drafts, setDrafts] = useState<Record<KeywordField, string>>({
+        search_keywords: '',
+        title_include_keywords: '',
+        title_exclude_keywords: '',
+    });
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.put('/settings', { preserveScroll: true });
     };
 
-    const addKeyword = (raw: string) => {
+    const addKeyword = (field: KeywordField, raw: string, { requireOne = false } = {}) => {
         const value = raw.trim();
         if (value === '') {
             return;
         }
 
-        const current = form.data.search_keywords;
+        const current = form.data[field];
         if (current.some((existing) => existing.toLowerCase() === value.toLowerCase())) {
-            setKeywordDraft('');
+            setDrafts((prev) => ({ ...prev, [field]: '' }));
             return;
         }
 
-        form.setData('search_keywords', [...current, value]);
-        setKeywordDraft('');
+        form.setData(field, [...current, value]);
+        setDrafts((prev) => ({ ...prev, [field]: '' }));
+        void requireOne;
     };
 
-    const removeKeyword = (value: string) => {
-        if (form.data.search_keywords.length <= 1) {
+    const removeKeyword = (field: KeywordField, value: string, { requireOne = false } = {}) => {
+        if (requireOne && form.data[field].length <= 1) {
             return;
         }
 
         form.setData(
-            'search_keywords',
-            form.data.search_keywords.filter((keyword) => keyword !== value),
+            field,
+            form.data[field].filter((keyword) => keyword !== value),
         );
     };
 
-    const onKeywordKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const onKeywordKeyDown = (field: KeywordField, event: KeyboardEvent<HTMLInputElement>, requireOne = false) => {
         if (event.key === 'Enter' || event.key === ',') {
             event.preventDefault();
-            addKeyword(keywordDraft);
+            addKeyword(field, drafts[field], { requireOne });
         }
     };
 
@@ -85,78 +95,119 @@ export default function Index({ settings, defaults, groups }: Props) {
         form.setData('enabled_sources', enabled ? everything : []);
     };
 
+    const keywordEditor = (
+        field: KeywordField,
+        label: string,
+        hint: string,
+        { requireOne = false }: { requireOne?: boolean } = {},
+    ) => (
+        <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+                <label htmlFor={`${field}-draft`} className="text-sm font-medium text-slate-700">
+                    {label}
+                </label>
+                <button
+                    type="button"
+                    onClick={() => form.setData(field, defaults[field])}
+                    className="cursor-pointer text-xs font-medium text-indigo-600 hover:text-indigo-500"
+                >
+                    Reset to default
+                </button>
+            </div>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+                {form.data[field].map((keyword) => (
+                    <button
+                        key={keyword}
+                        type="button"
+                        onClick={() => removeKeyword(field, keyword, { requireOne })}
+                        className="cursor-pointer rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200"
+                        title="Remove"
+                    >
+                        {keyword} ×
+                    </button>
+                ))}
+                {form.data[field].length === 0 && (
+                    <span className="text-xs text-slate-400">None yet — add terms below.</span>
+                )}
+            </div>
+            <input
+                id={`${field}-draft`}
+                type="text"
+                placeholder="Add term and press Enter…"
+                className={inputClass}
+                value={drafts[field]}
+                onChange={(e) => setDrafts((prev) => ({ ...prev, [field]: e.target.value }))}
+                onKeyDown={(e) => onKeywordKeyDown(field, e, requireOne)}
+                onBlur={() => addKeyword(field, drafts[field], { requireOne })}
+            />
+            {form.errors[field] && <p className="mt-1 text-sm text-red-600">{form.errors[field]}</p>}
+            <p className="mt-1 text-xs text-slate-500">{hint}</p>
+        </div>
+    );
+
     return (
-        <AppLayout title="Filters & Settings">
+        <AppLayout title="Job Scraper Filter">
             <header className="mb-6">
-                <h1 className="text-xl font-semibold text-slate-900">Filters & settings</h1>
+                <h1 className="text-xl font-semibold text-slate-900">Job Scraper Filter</h1>
                 <p className="text-sm text-slate-500">
-                    These rules are passed to the Python scrapers on every run. Keywords, remote/age, and sources are
-                    shared with the{' '}
+                    Choose what scrapers collect on the next run. Results show up on the{' '}
                     <Link href="/jobs" className="font-medium text-indigo-600 hover:text-indigo-500">
                         Job Feed
-                    </Link>{' '}
-                    filters.
+                    </Link>
+                    ; start a run from the{' '}
+                    <Link href="/runs" className="font-medium text-indigo-600 hover:text-indigo-500">
+                        Scrape Monitor
+                    </Link>
+                    .
                 </p>
             </header>
 
             <form onSubmit={submit} className="grid gap-6 xl:grid-cols-2">
                 <section className={`${cardClass} space-y-5 p-5`}>
-                    <h2 className="font-semibold text-slate-900">Job filters</h2>
+                    <h2 className="font-semibold text-slate-900">Collection rules</h2>
+
+                    {keywordEditor(
+                        'search_keywords',
+                        'Search keywords',
+                        'Used for board/ATS search queries during scrapes.',
+                        { requireOne: true },
+                    )}
+
+                    {keywordEditor(
+                        'title_include_keywords',
+                        'Title must include',
+                        'Keep a job if the title contains any of these terms.',
+                        { requireOne: true },
+                    )}
+
+                    {keywordEditor(
+                        'title_exclude_keywords',
+                        'Title must not include',
+                        'Drop a job if the title contains any of these terms.',
+                    )}
 
                     <div>
-                        <label htmlFor="keyword-draft" className="mb-1 block text-sm font-medium text-slate-700">
-                            Search keywords
-                        </label>
-                        <div className="mb-2 flex flex-wrap gap-1.5">
-                            {form.data.search_keywords.map((keyword) => (
-                                <button
-                                    key={keyword}
-                                    type="button"
-                                    onClick={() => removeKeyword(keyword)}
-                                    className="cursor-pointer rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200"
-                                    title="Remove keyword"
-                                >
-                                    {keyword} ×
-                                </button>
-                            ))}
+                        <p className="mb-2 text-sm font-medium text-slate-700">Location</p>
+                        <div className="space-y-2 text-sm text-slate-700">
+                            <label className="flex items-center gap-2">
+                                <input
+                                    type="checkbox"
+                                    className="rounded border-slate-300"
+                                    checked={form.data.remote_only}
+                                    onChange={(e) => form.setData('remote_only', e.target.checked)}
+                                />
+                                Remote jobs only
+                            </label>
+                            <label className="flex items-center gap-2">
+                                <input
+                                    type="checkbox"
+                                    className="rounded border-slate-300"
+                                    checked={form.data.usa_only}
+                                    onChange={(e) => form.setData('usa_only', e.target.checked)}
+                                />
+                                US-based jobs only
+                            </label>
                         </div>
-                        <input
-                            id="keyword-draft"
-                            type="text"
-                            placeholder="Add keyword and press Enter…"
-                            className={inputClass}
-                            value={keywordDraft}
-                            onChange={(e) => setKeywordDraft(e.target.value)}
-                            onKeyDown={onKeywordKeyDown}
-                            onBlur={() => addKeyword(keywordDraft)}
-                        />
-                        {form.errors.search_keywords && (
-                            <p className="mt-1 text-sm text-red-600">{form.errors.search_keywords}</p>
-                        )}
-                        <p className="mt-1 text-xs text-slate-500">
-                            Used for board search URLs and title matching. Same list as Job Feed keywords.
-                        </p>
-                    </div>
-
-                    <div className="space-y-2 text-sm text-slate-700">
-                        <label className="flex items-center gap-2">
-                            <input
-                                type="checkbox"
-                                className="rounded border-slate-300"
-                                checked={form.data.remote_only}
-                                onChange={(e) => form.setData('remote_only', e.target.checked)}
-                            />
-                            Remote jobs only
-                        </label>
-                        <label className="flex items-center gap-2">
-                            <input
-                                type="checkbox"
-                                className="rounded border-slate-300"
-                                checked={form.data.usa_only}
-                                onChange={(e) => form.setData('usa_only', e.target.checked)}
-                            />
-                            US-based jobs only
-                        </label>
                     </div>
 
                     <div className="grid gap-4 sm:grid-cols-2">
@@ -194,56 +245,6 @@ export default function Index({ settings, defaults, groups }: Props) {
                                 <p className="mt-1 text-sm text-red-600">{form.errors.max_workers}</p>
                             )}
                         </div>
-                    </div>
-
-                    <div>
-                        <div className="mb-1 flex items-center justify-between">
-                            <label htmlFor="title_include_regex" className="text-sm font-medium text-slate-700">
-                                Title must match (regex)
-                            </label>
-                            <button
-                                type="button"
-                                onClick={() => form.setData('title_include_regex', defaults.title_include_regex)}
-                                className="cursor-pointer text-xs font-medium text-indigo-600 hover:text-indigo-500"
-                            >
-                                Reset to default
-                            </button>
-                        </div>
-                        <textarea
-                            id="title_include_regex"
-                            rows={3}
-                            className={`${inputClass} font-mono text-xs`}
-                            value={form.data.title_include_regex}
-                            onChange={(e) => form.setData('title_include_regex', e.target.value)}
-                        />
-                        {form.errors.title_include_regex && (
-                            <p className="mt-1 text-sm text-red-600">{form.errors.title_include_regex}</p>
-                        )}
-                    </div>
-
-                    <div>
-                        <div className="mb-1 flex items-center justify-between">
-                            <label htmlFor="title_exclude_regex" className="text-sm font-medium text-slate-700">
-                                Title must not match (regex)
-                            </label>
-                            <button
-                                type="button"
-                                onClick={() => form.setData('title_exclude_regex', defaults.title_exclude_regex)}
-                                className="cursor-pointer text-xs font-medium text-indigo-600 hover:text-indigo-500"
-                            >
-                                Reset to default
-                            </button>
-                        </div>
-                        <textarea
-                            id="title_exclude_regex"
-                            rows={3}
-                            className={`${inputClass} font-mono text-xs`}
-                            value={form.data.title_exclude_regex}
-                            onChange={(e) => form.setData('title_exclude_regex', e.target.value)}
-                        />
-                        {form.errors.title_exclude_regex && (
-                            <p className="mt-1 text-sm text-red-600">{form.errors.title_exclude_regex}</p>
-                        )}
                     </div>
                 </section>
 
@@ -298,7 +299,8 @@ export default function Index({ settings, defaults, groups }: Props) {
 
                 <div className="flex items-center justify-between gap-4 xl:col-span-2">
                     <p className="text-xs text-slate-500">
-                        Saving only changes filters. Use the Scrape Monitor to run a scrape with the new rules.
+                        Saving updates the next scrape only. Use Scrape Monitor to run it, then browse results on Job
+                        Feed.
                     </p>
                     <div className="flex gap-2">
                         <button
@@ -309,7 +311,7 @@ export default function Index({ settings, defaults, groups }: Props) {
                             Discard changes
                         </button>
                         <button type="submit" disabled={form.processing} className={primaryButtonClass}>
-                            {form.processing ? 'Saving…' : 'Save settings'}
+                            {form.processing ? 'Saving…' : 'Save scraper filter'}
                         </button>
                     </div>
                 </div>

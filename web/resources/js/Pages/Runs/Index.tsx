@@ -7,6 +7,7 @@ import type { RunDetail, RunSummary } from '../../types';
 type SourceMeta = {
     name: string;
     group: string;
+    requires_browser?: boolean;
 };
 
 type Props = {
@@ -38,8 +39,11 @@ export default function Index({ runs, selectedRun, providers, sources }: Props) 
     const [discoverMaxPages, setDiscoverMaxPages] = useState('');
 
     const [sourceKey, setSourceKey] = useState(Object.keys(sources)[0] ?? '');
+    const [openBrowser, setOpenBrowser] = useState(true);
 
     const [busy, setBusy] = useState(false);
+    const selectedSource = sources[sourceKey];
+    const selectedNeedsBrowser = Boolean(selectedSource?.requires_browser);
 
     // Keep the list and any open log fresh while runs are in flight.
     useEffect(() => {
@@ -172,11 +176,17 @@ export default function Index({ runs, selectedRun, providers, sources }: Props) 
                     className={`${cardClass} space-y-3 p-4`}
                     onSubmit={(e) => {
                         e.preventDefault();
-                        submit('/runs/source', { source: sourceKey });
+                        submit('/runs/source', {
+                            source: sourceKey,
+                            headed: selectedNeedsBrowser ? openBrowser : false,
+                        });
                     }}
                 >
                     <h2 className="font-semibold text-slate-900">Scrape a source</h2>
-                    <p className="text-xs text-slate-500">Run one job source. Browser sources use the browser queue.</p>
+                    <p className="text-xs text-slate-500">
+                        Browser sources open the site with Playwright, scroll the listing, and capture job pages.
+                        API sources fetch JSON without a window.
+                    </p>
                     <select
                         className={selectClass}
                         value={sourceKey}
@@ -188,13 +198,35 @@ export default function Index({ runs, selectedRun, providers, sources }: Props) 
                                 {entries.map(([key, meta]) => (
                                     <option key={key} value={key}>
                                         {meta.name}
+                                        {meta.requires_browser ? ' (browser)' : ' (API)'}
                                     </option>
                                 ))}
                             </optgroup>
                         ))}
                     </select>
+                    {selectedNeedsBrowser ? (
+                        <label className="flex items-start gap-2 text-sm text-slate-700">
+                            <input
+                                type="checkbox"
+                                className="mt-0.5 rounded border-slate-300"
+                                checked={openBrowser}
+                                onChange={(e) => setOpenBrowser(e.target.checked)}
+                            />
+                            <span>
+                                Open visible browser window
+                                <span className="mt-0.5 block text-xs text-slate-500">
+                                    Requires a local queue worker on this Mac (`php artisan queue:work
+                                    --queue=default,browser`). Docker Horizon cannot show a window.
+                                </span>
+                            </span>
+                        </label>
+                    ) : (
+                        <p className="text-xs text-slate-500">
+                            This source uses an API — no browser window will open.
+                        </p>
+                    )}
                     <button type="submit" disabled={busy || !sourceKey} className={`${primaryButtonClass} w-full`}>
-                        Scrape source
+                        {selectedNeedsBrowser && openBrowser ? 'Open site & scrape' : 'Scrape source'}
                     </button>
                 </form>
             </section>

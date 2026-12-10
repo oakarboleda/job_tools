@@ -8,8 +8,10 @@ use App\Services\ApplicationService;
 use App\Services\GoogleDocsService;
 use App\Services\ProfileLibraryService;
 use App\Services\ResumeAnalytics;
+use App\Services\ResumeDocxExporter;
 use App\Services\ResumeTemplate;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -74,6 +76,7 @@ class ResumePrepController extends Controller
         $this->applications->ensureOwner($user, $application);
         $data = $request->validate([
             'generationId' => ['required', 'uuid'],
+            'titleId' => ['nullable', 'string', 'max:100'],
             'bullets' => ['present', 'list', 'max:100'],
             'bullets.*' => ['required', 'array:id,score'],
             'bullets.*.id' => ['required', 'string', 'max:100', 'distinct'],
@@ -131,6 +134,18 @@ class ResumePrepController extends Controller
         }
 
         $job = $application->jobPosting;
+        $headline = $this->resolveHeadline(
+            $library['jobTitles'] ?? [],
+            $data['titleId'] ?? null,
+            (string) $job->title,
+            (string) ($application->job_description_snapshot ?: $job->description ?: ''),
+        );
+        if ($headline === null) {
+            throw ValidationException::withMessages([
+                'titleId' => 'Add an approved job title in Profile before saving a résumé.',
+            ]);
+        }
+
         $contact = $user->applicantProfile?->autofillPayload() ?? [];
         $contact['email'] ??= $user->email;
         $summary = collect($library['summaries'])->first(fn (array $row): bool => $this->approved($row['status']));
@@ -145,7 +160,9 @@ class ResumePrepController extends Controller
                 'approved_snapshot' => [
                     'source' => 'profile',
                     'company' => $job->company,
-                    'title' => $job->title,
+                    'title' => $headline['jobTitle'],
+                    'titleId' => $headline['id'],
+                    'advertisedTitle' => $job->title,
                     'contact' => $contact,
                     'summary' => $summary['summary'] ?? '',
                     'skills' => $skills,
@@ -167,23 +184,35 @@ class ResumePrepController extends Controller
     {
         abort_unless($document->user_id === $request->user()->id && ($document->approved_snapshot['source'] ?? null) === 'profile', 404);
 
-        $snapshot = $document->approved_snapshot;
-        if (! array_key_exists('employment', $snapshot)) {
-            $employment = [];
-            foreach ($snapshot['bullets'] as &$bullet) {
-                $role = $bullet['employment'];
-                $employment[$role['employerId']] = $role;
-                $bullet['employerId'] = $role['employerId'];
-                unset($bullet['employment']);
-            }
-            unset($bullet);
-            $snapshot['employment'] = array_values($employment);
-        }
+        $snapshot = $this->normalizedSnapshot($document);
 
         return Inertia::render('Profile/ResumeDocument', [
             'title' => $snapshot['title'],
+            'advertisedTitle' => $snapshot['advertisedTitle'] ?? null,
+            'downloadUrl' => route('profile.documents.download', $document, absolute: false),
             'documentHtml' => $template->render($snapshot),
         ]);
+    }
+
+    public function downloadProfileDocument(Request $request, ResumeDocument $document, ResumeDocxExporter $exporter)
+    {
+        abort_unless($document->user_id === $request->user()->id && ($document->approved_snapshot['source'] ?? null) === 'profile', 404);
+
+        $snapshot = $this->normalizedSnapshot($document);
+        $company = preg_replace('/[^A-Za-z0-9]+/', '-', (string) ($snapshot['company'] ?? 'Company')) ?: 'Company';
+        $headline = preg_replace('/[^A-Za-z0-9]+/', '-', (string) ($snapshot['title'] ?? 'Resume')) ?: 'Resume';
+        $filename = trim($headline.'-'.$company, '-').'.docx';
+
+        return $exporter->download($snapshot, $filename);
+    }
+
+    public function destroyDocument(Request $request, ResumeDocument $document): RedirectResponse
+    {
+        abort_unless($document->user_id === $request->user()->id, 404);
+
+        $document->delete();
+
+        return back()->with('success', 'Generated résumé deleted.');
     }
 
     public function library(Request $request, JobApplication $application): JsonResponse
@@ -324,6 +353,91 @@ class ResumePrepController extends Controller
                 'status' => $document->status,
             ],
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function normalizedSnapshot(ResumeDocument $document): array
+    {
+        $snapshot = $document->approved_snapshot;
+        if (! array_key_exists('employment', $snapshot)) {
+            $employment = [];
+            foreach ($snapshot['bullets'] as &$bullet) {
+                $role = $bullet['employment'];
+                $employment[$role['employerId']] = $role;
+                $bullet['employerId'] = $role['employerId'];
+                unset($bullet['employment']);
+            }
+            unset($bullet);
+            $snapshot['employment'] = array_values($employment);
+        }
+
+        return $snapshot;
+    }
+
+    /**
+     * Pick an approved profile job title for the résumé headline.
+     *
+     * @param  list<array<string, mixed>>  $jobTitles
+     * @return array{id: string, jobTitle: string}|null
+     */
+    private function resolveHeadline(array $jobTitles, ?string $titleId, string $advertisedTitle, string $description): ?array
+    {
+        $approved = [];
+        foreach ($jobTitles as $row) {
+            if (! is_array($row) || ! $this->approved((string) ($row['approved'] ?? ''))) {
+                continue;
+            }
+            $id = trim((string) ($row['id'] ?? ''));
+            $jobTitle = trim((string) ($row['jobTitle'] ?? ''));
+            if ($id === '' || $jobTitle === '') {
+                continue;
+            }
+            $approved[$id] = ['id' => $id, 'jobTitle' => $jobTitle];
+        }
+
+        if ($approved === []) {
+            return null;
+        }
+
+        if ($titleId !== null && $titleId !== '') {
+            if (! isset($approved[$titleId])) {
+                throw ValidationException::withMessages([
+                    'titleId' => 'Select an approved job title from your profile library.',
+                ]);
+            }
+
+            return $approved[$titleId];
+        }
+
+        $corpus = strtolower($advertisedTitle.' '.$description);
+        $advertisedNorm = $this->normalizeText($advertisedTitle);
+        $best = null;
+        $bestScore = -1;
+        foreach ($approved as $row) {
+            $titleNorm = $this->normalizeText($row['jobTitle']);
+            $score = $titleNorm === $advertisedNorm && $advertisedNorm !== '' ? 100 : 0;
+            foreach (preg_split('/\s+/', $titleNorm) ?: [] as $token) {
+                if (strlen($token) < 3) {
+                    continue;
+                }
+                if (str_contains($corpus, $token)) {
+                    $score += 8;
+                }
+            }
+            if ($score > $bestScore || ($score === $bestScore && ($best === null || strcmp($row['id'], $best['id']) < 0))) {
+                $best = $row;
+                $bestScore = $score;
+            }
+        }
+
+        return $best;
+    }
+
+    private function normalizeText(string $value): string
+    {
+        return trim(preg_replace('/\s+/', ' ', strtolower($value)) ?? '');
     }
 
     private function approved(string $value): bool

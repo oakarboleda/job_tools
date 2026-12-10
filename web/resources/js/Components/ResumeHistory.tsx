@@ -9,8 +9,10 @@ export type SavedResume = {
     version: string | null;
     company: string;
     title: string;
+    headline?: string | null;
     createdAt: string;
     url: string | null;
+    downloadUrl?: string | null;
     bullets: { id: string; text: string; score: number }[];
 };
 
@@ -53,6 +55,9 @@ export default function ResumeHistory({ documents }: { documents: SavedResume[] 
                                                 <th scope="rowgroup" rowSpan={versions.length} className="min-w-40 p-2 font-normal">
                                                     <Link href={resume.prepareUrl} className="font-semibold text-indigo-700 underline">{resume.title}</Link>
                                                     <span className="block">{resume.company}</span>
+                                                    {resume.headline && (
+                                                        <span className="mt-1 block text-xs text-slate-500">Headline: {resume.headline}</span>
+                                                    )}
                                                 </th>
                                             )}
                                             <td className="p-2">{resume.version ?? '—'}</td>
@@ -77,12 +82,15 @@ export default function ResumeHistory({ documents }: { documents: SavedResume[] 
                                             ) : '—'}
                                         </td>
                                         <td className="p-2">{average === null ? '—' : average.toFixed(2)}</td>
-                                        <td className="p-2">
+                                        <td className="space-x-2 p-2">
                                             {resume.url && (resume.url.startsWith('/') ? (
-                                                <Link href={resume.url} className="text-indigo-700 underline">Open</Link>
+                                                <Link href={resume.url} className="text-indigo-700 underline">Preview</Link>
                                             ) : (
                                                 <a href={resume.url} target="_blank" rel="noreferrer" className="text-indigo-700 underline">Open</a>
                                             ))}
+                                            {resume.downloadUrl && (
+                                                <a href={resume.downloadUrl} className="text-indigo-700 underline">DOCX</a>
+                                            )}
                                         </td>
                                     </tr>
                                 );

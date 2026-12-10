@@ -78,11 +78,19 @@ class ScrapeMonitorController extends Controller
     {
         $data = $request->validate([
             'source' => ['required', Rule::in(array_keys(config('scraper.sources', [])))],
+            'headed' => ['sometimes', 'boolean'],
         ]);
 
-        $run = $dispatcher->dispatchSourceScrape($data['source'], 'manual');
+        $source = $data['source'];
+        $requiresBrowser = (bool) config("scraper.sources.{$source}.requires_browser", false);
+        // Manual browser scrapes open a visible Playwright window by default.
+        $headed = $requiresBrowser ? $request->boolean('headed', true) : false;
 
-        return back()->with('success', "Queued Source Scrape run #{$run->id} ({$data['source']}).");
+        $run = $dispatcher->dispatchSourceScrape($source, 'manual', $headed);
+
+        $suffix = $headed ? ' with a visible browser' : '';
+
+        return back()->with('success', "Queued Source Scrape run #{$run->id} ({$source}){$suffix}.");
     }
 
     /**

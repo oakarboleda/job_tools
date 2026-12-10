@@ -20,6 +20,7 @@ class RunSourceScrapeJob implements ShouldQueue
     public function __construct(
         public string $source,
         public int $scrapeRunId,
+        public bool $headed = false,
     ) {
         $requiresBrowser = (bool) config("scraper.sources.{$source}.requires_browser", false);
         if ($requiresBrowser) {
@@ -41,10 +42,15 @@ class RunSourceScrapeJob implements ShouldQueue
     {
         $run = ScrapeRun::query()->findOrFail($this->scrapeRunId);
 
+        $scriptArgs = ['--source', $this->source];
+        if ($this->headed) {
+            $scriptArgs[] = '--headed';
+        }
+
         $runner->execute(
             run: $run,
             script: 'main.py',
-            scriptArgs: ['--source', $this->source],
+            scriptArgs: $scriptArgs,
             timeoutKey: 'aggregate_source',
             onSuccess: function (string $outputPath, ?array $summary, string $log) use ($run, $ingestion, $runner) {
                 $stats = ['jobs_found' => 0, 'jobs_created' => 0];

@@ -73,19 +73,33 @@ def apply_ats_direct_overrides(config: dict[str, Any]) -> dict[str, Any]:
     ats_direct.SEARCH_KEYWORDS = keywords
     applied["search_keywords"] = keywords
 
+    title_include = normalize_search_keywords(config.get("title_include_keywords"))
+    if not title_include and keywords:
+        title_include = keywords
     title_inc = config.get("title_include_regex")
-    if keywords:
-        pattern = "|".join(re.escape(keyword) for keyword in keywords)
+    if title_include:
+        pattern = "|".join(re.escape(keyword) for keyword in title_include)
         ats_direct.TITLE_INCLUDE_RE = re.compile(pattern, re.IGNORECASE)
+        applied["title_include_keywords"] = title_include
         applied["title_include_regex"] = pattern
     elif isinstance(title_inc, str) and title_inc.strip():
         ats_direct.TITLE_INCLUDE_RE = re.compile(title_inc.strip(), re.IGNORECASE)
         applied["title_include_regex"] = title_inc.strip()
 
+    title_exclude = normalize_search_keywords(config.get("title_exclude_keywords"))
     title_exc = config.get("title_exclude_regex")
-    if isinstance(title_exc, str) and title_exc.strip():
+    if title_exclude:
+        pattern = "|".join(re.escape(keyword) for keyword in title_exclude)
+        ats_direct.TITLE_EXCLUDE_RE = re.compile(pattern, re.IGNORECASE)
+        applied["title_exclude_keywords"] = title_exclude
+        applied["title_exclude_regex"] = pattern
+    elif isinstance(title_exc, str) and title_exc.strip():
         ats_direct.TITLE_EXCLUDE_RE = re.compile(title_exc.strip(), re.IGNORECASE)
         applied["title_exclude_regex"] = title_exc.strip()
+    else:
+        # Empty exclude list means do not reject titles by exclude terms.
+        ats_direct.TITLE_EXCLUDE_RE = re.compile(r"(?!)")
+        applied["title_exclude_keywords"] = []
 
     return applied
 

@@ -26,9 +26,10 @@ Route::middleware('auth')->group(function () {
     Route::redirect('/', '/jobs');
 
     Route::get('/jobs', [JobFeedController::class, 'index'])->name('jobs.index');
-    Route::put('/jobs/scrape-filters', [JobFeedController::class, 'updateScrapeFilters'])->name('jobs.scrape-filters');
     Route::post('/jobs/{job}/resume', [JobFeedController::class, 'prepareResume'])->name('jobs.resume');
     Route::post('/jobs/{job}/status', [JobFeedController::class, 'setStatus'])->name('jobs.status');
+
+    Route::redirect('/scraper-filters', '/settings');
 
     Route::get('/tracker', [ApplicationTrackerController::class, 'index'])->name('tracker.index');
     Route::post('/tracker/rows', [ApplicationTrackerController::class, 'storeRow'])->name('tracker.rows.store');
@@ -57,6 +58,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::get('/profile/documents/{document}', [ResumePrepController::class, 'showProfileDocument'])->name('profile.documents.show');
+    Route::get('/profile/documents/{document}/download', [ResumePrepController::class, 'downloadProfileDocument'])->name('profile.documents.download');
+    Route::delete('/profile/documents/{document}', [ResumePrepController::class, 'destroyDocument'])->name('profile.documents.destroy');
     Route::post('/applications/{application}/resume/profile', [ResumePrepController::class, 'saveToProfile'])->name('applications.resume.profile');
     Route::post('/profile/resumes', [ProfileController::class, 'uploadResume'])->name('profile.resumes.store');
     Route::delete('/profile/resumes/{import}', [ProfileController::class, 'destroyResumeImport'])->name('profile.resumes.destroy');

@@ -45,7 +45,7 @@ class ScrapeDispatcher
         return $run;
     }
 
-    public function dispatchSourceScrape(string $source, string $triggeredBy = 'manual'): ScrapeRun
+    public function dispatchSourceScrape(string $source, string $triggeredBy = 'manual', bool $headed = false): ScrapeRun
     {
         $run = ScrapeRun::create([
             'type' => ScrapeRun::TYPE_AGGREGATE_SOURCE,
@@ -54,7 +54,7 @@ class ScrapeDispatcher
             'triggered_by' => $triggeredBy,
         ]);
 
-        RunSourceScrapeJob::dispatch($source, $run->id);
+        RunSourceScrapeJob::dispatch($source, $run->id, $headed);
 
         return $run;
     }

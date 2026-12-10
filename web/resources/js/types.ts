@@ -27,8 +27,8 @@ export type Paginated<T> = {
 };
 
 export type JobFilters = {
-    keywords: string[];
-    sources: string[];
+    search: string;
+    source: string;
     work_arrangement: string;
     recency: string;
     sort: string;
@@ -141,8 +141,8 @@ export type SettingsForm = {
     usa_only: boolean;
     max_post_age_days: number;
     max_workers: number;
-    title_include_regex: string;
-    title_exclude_regex: string;
     search_keywords: string[];
+    title_include_keywords: string[];
+    title_exclude_keywords: string[];
     enabled_sources: string[];
 };

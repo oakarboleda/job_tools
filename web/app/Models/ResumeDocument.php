@@ -53,11 +53,15 @@ class ResumeDocument extends Model
             'prepareUrl' => route('applications.resume', $this->job_application_id, absolute: false),
             'version' => $this->version_label,
             'company' => $snapshot['company'] ?? $job->company,
-            'title' => $snapshot['title'] ?? $job->title,
+            'title' => $snapshot['advertisedTitle'] ?? $job->title,
+            'headline' => $snapshot['title'] ?? null,
             'createdAt' => $this->created_at->toIso8601String(),
             'url' => ($snapshot['source'] ?? null) === 'profile'
                 ? route('profile.documents.show', $this, absolute: false)
                 : $this->document_url,
+            'downloadUrl' => ($snapshot['source'] ?? null) === 'profile'
+                ? route('profile.documents.download', $this, absolute: false)
+                : null,
             'bullets' => ($snapshot['source'] ?? null) === 'profile'
                 ? array_map(fn (array $bullet): array => array_intersect_key($bullet, array_flip(['id', 'text', 'score'])), $snapshot['bullets'])
                 : [],

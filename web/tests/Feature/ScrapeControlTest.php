@@ -134,6 +134,47 @@ class ScrapeControlTest extends TestCase
         Queue::assertPushed(RunSourceScrapeJob::class);
     }
 
+    public function test_browser_source_scrape_defaults_to_headed_mode(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $browserSource = collect(config('scraper.sources'))
+            ->filter(fn (array $meta) => ($meta['requires_browser'] ?? false) === true)
+            ->keys()
+            ->first();
+
+        $this->assertNotNull($browserSource);
+
+        $this->actingAs($user)
+            ->post('/runs/source', ['source' => $browserSource])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        Queue::assertPushed(RunSourceScrapeJob::class, function (RunSourceScrapeJob $job) use ($browserSource) {
+            return $job->source === $browserSource && $job->headed === true;
+        });
+    }
+
+    public function test_browser_source_scrape_can_run_headless(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $browserSource = collect(config('scraper.sources'))
+            ->filter(fn (array $meta) => ($meta['requires_browser'] ?? false) === true)
+            ->keys()
+            ->first();
+
+        $this->assertNotNull($browserSource);
+
+        $this->actingAs($user)
+            ->post('/runs/source', ['source' => $browserSource, 'headed' => false])
+            ->assertRedirect();
+
+        Queue::assertPushed(RunSourceScrapeJob::class, function (RunSourceScrapeJob $job) use ($browserSource) {
+            return $job->source === $browserSource && $job->headed === false;
+        });
+    }
+
     public function test_source_scrape_rejects_an_unknown_source(): void
     {
         Queue::fake();

@@ -8,7 +8,7 @@ const NAV_ITEMS = [
     { href: '/resumes', label: 'Résumés' },
     { href: '/boards', label: 'ATS Boards' },
     { href: '/runs', label: 'Scrape Monitor' },
-    { href: '/settings', label: 'Filters' },
+    { href: '/settings', label: 'Scraper Filter' },
 ];
 
 const ACCOUNT_ITEMS = [
