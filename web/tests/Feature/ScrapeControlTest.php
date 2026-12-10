@@ -30,6 +30,7 @@ class ScrapeControlTest extends TestCase
                 ->where('boards.data.0.slug', 'muted-co')
                 ->where('summary.ashby.total_boards', 2)
                 ->where('summary.ashby.active_boards', 1)
+                ->where('canInitiateScrapes', false)
             );
     }
 
@@ -57,28 +58,49 @@ class ScrapeControlTest extends TestCase
     public function test_checking_one_board_queues_an_ats_run_for_that_board(): void
     {
         Queue::fake();
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
         $board = AtsBoard::create(['ats' => 'ashby', 'slug' => 'stripe', 'api_url' => 'https://example.com/api', 'is_active' => true]);
 
         $this->actingAs($user)->post("/boards/{$board->id}/check")->assertRedirect();
 
         Queue::assertPushed(RunAtsCheckJob::class);
-        $this->assertDatabaseHas('scrape_runs', ['type' => ScrapeRun::TYPE_CHECK_ATS, 'target' => 'ashby']);
+        $this->assertDatabaseHas('scrape_runs', [
+            'type' => ScrapeRun::TYPE_CHECK_ATS,
+            'target' => 'ashby',
+            'user_id' => $user->id,
+        ]);
+    }
+
+    public function test_non_admin_cannot_check_a_board(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $board = AtsBoard::create(['ats' => 'ashby', 'slug' => 'stripe', 'api_url' => 'https://example.com/api', 'is_active' => true]);
+
+        $this->actingAs($user)->post("/boards/{$board->id}/check")->assertForbidden();
+        Queue::assertNothingPushed();
     }
 
     public function test_unknown_provider_check_returns_404(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
 
         $this->actingAs($user)->post('/boards/providers/not-real/check')->assertNotFound();
     }
 
-    public function test_scrape_monitor_renders_runs_and_selected_log(): void
+    public function test_scrape_monitor_is_admin_only(): void
     {
         $user = User::factory()->create();
+
+        $this->actingAs($user)->get('/runs')->assertForbidden();
+    }
+
+    public function test_scrape_monitor_renders_runs_and_selected_log(): void
+    {
+        $admin = User::factory()->admin()->create();
         $other = User::factory()->create();
         $run = ScrapeRun::create([
-            'user_id' => $user->id,
+            'user_id' => $admin->id,
             'type' => ScrapeRun::TYPE_CHECK_ATS,
             'target' => 'ashby',
             'status' => ScrapeRun::STATUS_COMPLETED,
@@ -90,23 +112,24 @@ class ScrapeControlTest extends TestCase
             'type' => ScrapeRun::TYPE_CHECK_ATS,
             'target' => 'lever',
             'status' => ScrapeRun::STATUS_COMPLETED,
-            'triggered_by' => 'manual',
+            'triggered_by' => 'schedule',
             'output_log' => 'other user run',
         ]);
 
-        $this->actingAs($user)->get("/runs?run={$run->id}")
+        $this->actingAs($admin)->get("/runs?run={$run->id}")
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Runs/Index')
                 ->has('runs', 1)
                 ->where('selectedRun.id', $run->id)
                 ->where('selectedRun.output_log', 'checked 4 boards')
+                ->where('canInitiateScrapes', true)
             );
     }
 
     public function test_ats_check_run_is_queued_for_a_valid_provider(): void
     {
         Queue::fake();
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
 
         $this->actingAs($user)
             ->post('/runs/ats-check', ['ats' => 'ashby', 'limit' => 50, 'all_ages' => true])
@@ -116,10 +139,22 @@ class ScrapeControlTest extends TestCase
         Queue::assertPushed(RunAtsCheckJob::class);
     }
 
-    public function test_ats_check_rejects_an_unknown_provider(): void
+    public function test_non_admin_cannot_queue_ats_check(): void
     {
         Queue::fake();
         $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post('/runs/ats-check', ['ats' => 'ashby'])
+            ->assertForbidden();
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_ats_check_rejects_an_unknown_provider(): void
+    {
+        Queue::fake();
+        $user = User::factory()->admin()->create();
 
         $this->actingAs($user)
             ->post('/runs/ats-check', ['ats' => 'bogus'])
@@ -155,7 +190,7 @@ class ScrapeControlTest extends TestCase
     public function test_source_scrape_is_queued_for_a_known_source(): void
     {
         Queue::fake();
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
         $source = array_key_first(config('scraper.sources'));
 
         $this->actingAs($user)
@@ -165,10 +200,23 @@ class ScrapeControlTest extends TestCase
         Queue::assertPushed(RunSourceScrapeJob::class);
     }
 
-    public function test_browser_source_scrape_defaults_to_headed_mode(): void
+    public function test_non_admin_cannot_queue_source_scrape(): void
     {
         Queue::fake();
         $user = User::factory()->create();
+        $source = array_key_first(config('scraper.sources'));
+
+        $this->actingAs($user)
+            ->post('/runs/source', ['source' => $source])
+            ->assertForbidden();
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_browser_source_scrape_defaults_to_headed_mode(): void
+    {
+        Queue::fake();
+        $user = User::factory()->admin()->create();
         $browserSource = collect(config('scraper.sources'))
             ->filter(fn (array $meta) => ($meta['requires_browser'] ?? false) === true)
             ->keys()
@@ -189,7 +237,7 @@ class ScrapeControlTest extends TestCase
     public function test_browser_source_scrape_can_run_headless(): void
     {
         Queue::fake();
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
         $browserSource = collect(config('scraper.sources'))
             ->filter(fn (array $meta) => ($meta['requires_browser'] ?? false) === true)
             ->keys()
@@ -209,7 +257,7 @@ class ScrapeControlTest extends TestCase
     public function test_source_scrape_rejects_an_unknown_source(): void
     {
         Queue::fake();
-        $user = User::factory()->create();
+        $user = User::factory()->admin()->create();
 
         $this->actingAs($user)
             ->post('/runs/source', ['source' => 'not-a-source'])

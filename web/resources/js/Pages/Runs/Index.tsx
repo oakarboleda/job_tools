@@ -16,7 +16,7 @@ type Props = {
     selectedRun: RunDetail | null;
     providers: Record<string, string>;
     sources: Record<string, SourceMeta>;
-    canManageDiscovery: boolean;
+    canInitiateScrapes: boolean;
 };
 
 const STATUS_STYLES: Record<string, string> = {
@@ -32,7 +32,7 @@ const TYPE_LABELS: Record<string, string> = {
     source_scrape: 'Source scrape',
 };
 
-export default function Index({ runs, selectedRun, providers, sources, canManageDiscovery }: Props) {
+export default function Index({ runs, selectedRun, providers, sources, canInitiateScrapes }: Props) {
     const [checkAts, setCheckAts] = useState(Object.keys(providers)[0] ?? '');
     const [checkLimit, setCheckLimit] = useState('');
     const [checkAllAges, setCheckAllAges] = useState(false);
@@ -85,10 +85,21 @@ export default function Index({ runs, selectedRun, providers, sources, canManage
             <header className="mb-6">
                 <h1 className="text-xl font-semibold text-slate-900">Scrape monitor</h1>
                 <p className="text-sm text-slate-500">
-                    Kick off scrapes and watch the Python workers as they run. The list refreshes automatically.
+                    {canInitiateScrapes
+                        ? 'Kick off scrapes and watch the Python workers as they run. The list refreshes automatically.'
+                        : 'Your feed updates from a daily scrape of each active ATS. Only admins can start a run manually.'}
                 </p>
             </header>
 
+            {!canInitiateScrapes ? (
+                <section className={`${cardClass} mb-8 space-y-1 p-4`}>
+                    <h2 className="font-semibold text-slate-900">Automatic scrapes</h2>
+                    <p className="text-sm text-slate-600">
+                        Each day, CareerSift checks every active ATS provider with your filters and adds matches to your
+                        feed. Adjust filters under Settings.
+                    </p>
+                </section>
+            ) : (
             <section className="mb-8 grid gap-4 lg:grid-cols-3">
                 <form
                     className={`${cardClass} space-y-3 p-4`}
@@ -138,53 +149,43 @@ export default function Index({ runs, selectedRun, providers, sources, canManage
                     </button>
                 </form>
 
-                {canManageDiscovery ? (
-                    <form
-                        className={`${cardClass} space-y-3 p-4`}
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            submit('/runs/ats-discovery', {
-                                ats: discoverAts,
-                                max_pages: discoverMaxPages ? Number(discoverMaxPages) : null,
-                            });
-                        }}
+                <form
+                    className={`${cardClass} space-y-3 p-4`}
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        submit('/runs/ats-discovery', {
+                            ats: discoverAts,
+                            max_pages: discoverMaxPages ? Number(discoverMaxPages) : null,
+                        });
+                    }}
+                >
+                    <h2 className="font-semibold text-slate-900">Discover boards</h2>
+                    <p className="text-xs text-slate-500">Search for new company boards on one provider.</p>
+                    <select
+                        className={selectClass}
+                        value={discoverAts}
+                        onChange={(e) => setDiscoverAts(e.target.value)}
+                        aria-label="Provider to discover"
                     >
-                        <h2 className="font-semibold text-slate-900">Discover boards</h2>
-                        <p className="text-xs text-slate-500">Search for new company boards on one provider.</p>
-                        <select
-                            className={selectClass}
-                            value={discoverAts}
-                            onChange={(e) => setDiscoverAts(e.target.value)}
-                            aria-label="Provider to discover"
-                        >
-                            {Object.entries(providers).map(([key, label]) => (
-                                <option key={key} value={key}>
-                                    {label}
-                                </option>
-                            ))}
-                        </select>
-                        <input
-                            type="number"
-                            min={1}
-                            max={100}
-                            placeholder="Max pages (optional)"
-                            className={selectClass}
-                            value={discoverMaxPages}
-                            onChange={(e) => setDiscoverMaxPages(e.target.value)}
-                        />
-                        <button type="submit" disabled={busy || !discoverAts} className={`${primaryButtonClass} w-full`}>
-                            Start discovery
-                        </button>
-                    </form>
-                ) : (
-                    <div className={`${cardClass} space-y-2 p-4`}>
-                        <h2 className="font-semibold text-slate-900">Discover boards</h2>
-                        <p className="text-xs text-slate-500">
-                            Board discovery is shared and admin-only. You can still run checks and source scrapes for
-                            your own feed.
-                        </p>
-                    </div>
-                )}
+                        {Object.entries(providers).map(([key, label]) => (
+                            <option key={key} value={key}>
+                                {label}
+                            </option>
+                        ))}
+                    </select>
+                    <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        placeholder="Max pages (optional)"
+                        className={selectClass}
+                        value={discoverMaxPages}
+                        onChange={(e) => setDiscoverMaxPages(e.target.value)}
+                    />
+                    <button type="submit" disabled={busy || !discoverAts} className={`${primaryButtonClass} w-full`}>
+                        Start discovery
+                    </button>
+                </form>
 
                 <form
                     className={`${cardClass} space-y-3 p-4 transition ${
@@ -331,6 +332,7 @@ export default function Index({ runs, selectedRun, providers, sources, canManage
                     )}
                 </form>
             </section>
+            )}
 
             <section className="grid gap-6 xl:grid-cols-[1fr_1fr]">
                 <div className={`${cardClass} overflow-hidden`}>

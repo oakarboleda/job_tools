@@ -11,11 +11,12 @@ type Props = {
     providers: Record<string, string>;
     summary: Record<string, BoardSummary>;
     canManageBoards: boolean;
+    canInitiateScrapes: boolean;
 };
 
 const EMPTY_SUMMARY: BoardSummary = { total_boards: 0, active_boards: 0, total_open: 0 };
 
-export default function Index({ filters, boards, providers, summary, canManageBoards }: Props) {
+export default function Index({ filters, boards, providers, summary, canManageBoards, canInitiateScrapes }: Props) {
     const [search, setSearch] = useState(filters.search);
 
     const visit = (next: Partial<BoardFilters>) => {
@@ -50,8 +51,10 @@ export default function Index({ filters, boards, providers, summary, canManageBo
                 <div>
                     <h1 className="text-xl font-semibold text-slate-900">ATS boards</h1>
                     <p className="text-sm text-slate-500">
-                        Shared board directory. Re-check boards for your own feed
-                        {canManageBoards ? '; admins can mute noisy boards for everyone.' : '.'}
+                        Shared board directory
+                        {canInitiateScrapes
+                            ? '. Admins can re-check boards and mute noisy ones for everyone.'
+                            : '. Active boards are scraped daily into your feed.'}
                     </p>
                 </div>
             </header>
@@ -70,13 +73,15 @@ export default function Index({ filters, boards, providers, summary, canManageBo
                                         boards active · {stats.total_open.toLocaleString()} open jobs
                                     </p>
                                 </div>
-                                <button
-                                    type="button"
-                                    onClick={() => checkProvider(ats)}
-                                    className={secondaryButtonClass}
-                                >
-                                    Check all
-                                </button>
+                                {canInitiateScrapes && (
+                                    <button
+                                        type="button"
+                                        onClick={() => checkProvider(ats)}
+                                        className={secondaryButtonClass}
+                                    >
+                                        Check all
+                                    </button>
+                                )}
                             </div>
                         </div>
                     );
@@ -169,13 +174,15 @@ export default function Index({ filters, boards, providers, summary, canManageBo
                                 </td>
                                 <td className="px-4 py-3">
                                     <div className="flex justify-end gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => checkBoard(board.id)}
-                                            className={secondaryButtonClass}
-                                        >
-                                            Check
-                                        </button>
+                                        {canInitiateScrapes && (
+                                            <button
+                                                type="button"
+                                                onClick={() => checkBoard(board.id)}
+                                                className={secondaryButtonClass}
+                                            >
+                                                Check
+                                            </button>
+                                        )}
                                         {canManageBoards && (
                                             <button
                                                 type="button"

@@ -150,13 +150,9 @@ export default function Index({ settings, defaults, groups }: Props) {
             <header className="mb-6">
                 <h1 className="text-xl font-semibold text-slate-900">Job Scraper Filter</h1>
                 <p className="text-sm text-slate-500">
-                    Choose what scrapers collect on the next run. Results show up on the{' '}
+                    Choose what scrapers collect on the next daily run. Results show up on the{' '}
                     <Link href="/jobs" className="font-medium text-indigo-600 hover:text-indigo-500">
                         Job Feed
-                    </Link>
-                    ; start a run from the{' '}
-                    <Link href="/runs" className="font-medium text-indigo-600 hover:text-indigo-500">
-                        Scrape Monitor
                     </Link>
                     .
                 </p>
@@ -299,8 +295,7 @@ export default function Index({ settings, defaults, groups }: Props) {
 
                 <div className="flex items-center justify-between gap-4 xl:col-span-2">
                     <p className="text-xs text-slate-500">
-                        Saving updates the next scrape only. Use Scrape Monitor to run it, then browse results on Job
-                        Feed.
+                        Saving updates the next daily scrape. Matching jobs appear on Job Feed afterward.
                     </p>
                     <div className="flex gap-2">
                         <button

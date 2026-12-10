@@ -7,7 +7,8 @@ use App\Models\User;
 use App\Services\ScrapeDispatcher;
 use Illuminate\Support\Facades\Schedule;
 
-// Every 4 hours: each user scans active ATS boards + their enabled non-auth sources
+// Daily: each user gets one ATS check per active provider (fills their own feed).
+// Admins can also kick off scrapes manually from the UI.
 Schedule::call(function (ScrapeDispatcher $dispatcher) {
     $activeAts = AtsBoard::query()
         ->where('is_active', true)
@@ -25,6 +26,7 @@ Schedule::call(function (ScrapeDispatcher $dispatcher) {
                 $dispatcher->dispatchAtsCheck($ats, 'schedule', user: $user);
             }
 
+            // Enabled non-ATS sources still run daily with the user's filters.
             $enabledSources = ScraperSetting::forUser($user)->enabled_sources ?? [];
             foreach ($enabledSources as $source) {
                 if (! isset($allSources[$source]) || $source === 'ats_direct') {
@@ -33,7 +35,7 @@ Schedule::call(function (ScrapeDispatcher $dispatcher) {
                 $dispatcher->dispatchSourceScrape($source, 'schedule', user: $user);
             }
         });
-})->everyFourHours()->name('scraper:periodic-checks');
+})->dailyAt('04:00')->name('scraper:daily-user-checks');
 
 // Daily at 06:00 UTC on the 1st–7th: watch for a new Common Crawl monthly index.
 Schedule::call(function (ScrapeDispatcher $dispatcher) {

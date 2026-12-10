@@ -7,7 +7,7 @@ const NAV_ITEMS = [
     { href: '/tracker', label: 'Tracker' },
     { href: '/resumes', label: 'Résumés' },
     { href: '/boards', label: 'ATS Boards' },
-    { href: '/runs', label: 'Scrape Monitor' },
+    { href: '/runs', label: 'Scrape Monitor', adminOnly: true },
     { href: '/settings', label: 'Scraper Filter' },
 ];
 
@@ -52,7 +52,7 @@ export default function AppLayout({ title, children }: Props) {
                         CareerSift
                     </Link>
                     <nav aria-label="Main navigation" className="col-span-2 row-start-2 flex flex-wrap gap-1 text-sm lg:col-span-1 lg:col-start-2 lg:row-start-1">
-                        {NAV_ITEMS.map((item) => {
+                        {NAV_ITEMS.filter((item) => !item.adminOnly || user?.is_admin).map((item) => {
                             const active = currentPath === item.href || currentPath.startsWith(`${item.href}/`);
                             return (
                                 <Link key={item.href} href={item.href}

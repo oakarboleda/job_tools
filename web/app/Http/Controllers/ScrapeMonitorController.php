@@ -15,6 +15,7 @@ class ScrapeMonitorController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
+        abort_unless($user->is_admin, 403);
 
         $runsQuery = ScrapeRun::query()
             ->select([
@@ -58,12 +59,14 @@ class ScrapeMonitorController extends Controller
             'selectedRun' => $selectedRun,
             'providers' => config('scraper.ats_providers', []),
             'sources' => config('scraper.sources', []),
-            'canManageDiscovery' => (bool) $user->is_admin,
+            'canInitiateScrapes' => (bool) $user->is_admin,
         ]);
     }
 
     public function atsCheck(Request $request, ScrapeDispatcher $dispatcher): RedirectResponse
     {
+        abort_unless($request->user()->is_admin, 403);
+
         $data = $request->validate([
             'ats' => ['required', Rule::in(array_keys(config('scraper.ats_providers', [])))],
             'limit' => ['nullable', 'integer', 'min:1', 'max:10000'],
@@ -98,6 +101,8 @@ class ScrapeMonitorController extends Controller
 
     public function source(Request $request, ScrapeDispatcher $dispatcher): RedirectResponse
     {
+        abort_unless($request->user()->is_admin, 403);
+
         $data = $request->validate([
             'source' => ['required', Rule::in(array_keys(config('scraper.sources', [])))],
             'headed' => ['sometimes', 'boolean'],

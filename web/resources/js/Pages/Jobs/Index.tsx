@@ -1,4 +1,4 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import Pagination from '../../Components/Pagination';
 import { formatDateTime, timeAgo } from '../../Components/format';
@@ -11,7 +11,7 @@ import {
     selectClass,
 } from '../../Components/styles';
 import AppLayout from '../../Layouts/AppLayout';
-import type { JobDetail, JobFilters, JobStats, JobSummary, Option, Paginated } from '../../types';
+import type { JobDetail, JobFilters, JobStats, JobSummary, Option, Paginated, SharedProps } from '../../types';
 
 type Props = {
     filters: JobFilters;
@@ -55,6 +55,8 @@ export default function Index({
     selectedStatus,
     statuses,
 }: Props) {
+    const { auth } = usePage<SharedProps>().props;
+    const isAdmin = Boolean(auth.user?.is_admin);
     const [search, setSearch] = useState(filters.search);
 
     // `job` keeps the detail drawer open while filters change; pass undefined to close it.
@@ -268,10 +270,16 @@ export default function Index({
                                 <Link href="/settings" className="font-medium text-indigo-600 hover:text-indigo-500">
                                     Scraper Filter
                                 </Link>
-                                , then run a scrape from the{' '}
-                                <Link href="/runs" className="font-medium text-indigo-600 hover:text-indigo-500">
-                                    Scrape Monitor
-                                </Link>
+                                {isAdmin ? (
+                                    <>
+                                        , then run a scrape from the{' '}
+                                        <Link href="/runs" className="font-medium text-indigo-600 hover:text-indigo-500">
+                                            Scrape Monitor
+                                        </Link>
+                                    </>
+                                ) : (
+                                    '. Matching jobs appear after the daily ATS scrape'
+                                )}
                                 .
                             </p>
                         </div>

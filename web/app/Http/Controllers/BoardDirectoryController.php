@@ -75,6 +75,7 @@ class BoardDirectoryController extends Controller
             'providers' => config('scraper.ats_providers', []),
             'summary' => $summary,
             'canManageBoards' => (bool) $request->user()->is_admin,
+            'canInitiateScrapes' => (bool) $request->user()->is_admin,
         ]);
     }
 
@@ -89,6 +90,8 @@ class BoardDirectoryController extends Controller
 
     public function checkBoard(Request $request, AtsBoard $board, ScrapeDispatcher $dispatcher): RedirectResponse
     {
+        abort_unless($request->user()->is_admin, 403);
+
         $run = $dispatcher->dispatchAtsCheck(
             $board->ats,
             'manual',
@@ -103,6 +106,7 @@ class BoardDirectoryController extends Controller
 
     public function checkProvider(Request $request, string $ats, ScrapeDispatcher $dispatcher): RedirectResponse
     {
+        abort_unless($request->user()->is_admin, 403);
         abort_unless(array_key_exists($ats, config('scraper.ats_providers', [])), 404);
 
         $run = $dispatcher->dispatchAtsCheck($ats, 'manual', user: $request->user());
