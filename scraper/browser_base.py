@@ -1,12 +1,29 @@
 import json
 import re
 import time
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 from playwright.sync_api import BrowserContext
 
 from models import JobPost
+
+# Set by main.py when --headed so scrapes pause for cookies / login / challenges.
+WAIT_FOR_USER = False
+
+
+def _site_home_url(url: str) -> str | None:
+    """Return https://www.example.com/ for a board URL when it differs from the path."""
+    parts = urlsplit(url)
+    if not parts.scheme or not parts.netloc:
+        return None
+    home = urlunsplit((parts.scheme, parts.netloc, "/", "", ""))
+    normalized = url.rstrip("/") + ("/" if url.endswith("/") or parts.path in ("", "/") else "")
+    if home.rstrip("/") == url.rstrip("/"):
+        return None
+    if normalized.rstrip("/") == home.rstrip("/"):
+        return None
+    return home
 
 
 def _extract_json_ld(soup: BeautifulSoup) -> dict:
@@ -101,6 +118,92 @@ def _goto_with_retries(page, url: str, *, timeout: int = 35000, attempts: int = 
         raise last_error
 
 
+def _wait_for_user_continue(page, source_name: str, timeout_ms: int = 10 * 60 * 1000) -> None:
+    """
+    Highlight the page and pause until the user clicks Yes.
+    Used in headed mode so cookies / login / challenges can be completed first.
+    """
+    print(f"    → [{source_name}] waiting for Yes in the highlighted browser panel…")
+    try:
+        page.evaluate(
+            """() => {
+                const existing = document.getElementById('careersift-continue-root');
+                if (existing) existing.remove();
+                const root = document.createElement('div');
+                root.id = 'careersift-continue-root';
+                root.setAttribute('role', 'alertdialog');
+                root.style.cssText = [
+                    'position:fixed', 'inset:0', 'z-index:2147483647', 'display:flex',
+                    'align-items:flex-end', 'justify-content:center', 'padding:20px',
+                    'background:rgba(15,23,42,0.45)', 'box-sizing:border-box'
+                ].join(';');
+                const panel = document.createElement('div');
+                panel.style.cssText = [
+                    'width:min(560px,100%)', 'display:flex', 'flex-direction:column', 'gap:12px',
+                    'padding:16px', 'border-radius:14px', 'border:3px solid #f59e0b',
+                    'background:#fffbeb', 'color:#78350f', 'font:600 14px/1.45 system-ui,sans-serif',
+                    'box-shadow:0 0 0 4px rgba(251,191,36,0.35), 0 18px 40px rgba(0,0,0,.25)'
+                ].join(';');
+                panel.innerHTML = [
+                    '<div style="font-size:16px">Confirm scrape?</div>',
+                    '<div style="font-weight:500;opacity:.9">Finish cookies / login / checks on this page, then choose Yes to start scraping.</div>'
+                ].join('');
+                const actions = document.createElement('div');
+                actions.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
+                const yes = document.createElement('button');
+                yes.id = 'careersift-continue-btn';
+                yes.type = 'button';
+                yes.textContent = 'Yes';
+                yes.style.cssText = [
+                    'cursor:pointer', 'border:0', 'border-radius:8px', 'padding:10px 18px', 'min-width:88px',
+                    'background:#b45309', 'color:#fff', 'font:700 14px system-ui,sans-serif'
+                ].join(';');
+                const no = document.createElement('button');
+                no.id = 'careersift-cancel-btn';
+                no.type = 'button';
+                no.textContent = 'No';
+                no.style.cssText = [
+                    'cursor:pointer', 'border:1px solid #d97706', 'border-radius:8px', 'padding:10px 18px',
+                    'min-width:88px', 'background:#fff', 'color:#92400e', 'font:700 14px system-ui,sans-serif'
+                ].join(';');
+                yes.addEventListener('click', () => root.setAttribute('data-decision', 'yes'), { once: true });
+                no.addEventListener('click', () => root.setAttribute('data-decision', 'no'), { once: true });
+                actions.appendChild(yes);
+                actions.appendChild(no);
+                panel.appendChild(actions);
+                root.appendChild(panel);
+                document.documentElement.appendChild(root);
+            }"""
+        )
+        page.wait_for_function(
+            """() => {
+                const root = document.getElementById('careersift-continue-root');
+                const value = root && root.getAttribute('data-decision');
+                return value === 'yes' || value === 'no';
+            }""",
+            timeout=timeout_ms,
+        )
+        choice = page.evaluate(
+            """() => {
+                const root = document.getElementById('careersift-continue-root');
+                return root ? root.getAttribute('data-decision') : 'yes';
+            }"""
+        )
+        page.evaluate(
+            """() => {
+                const root = document.getElementById('careersift-continue-root');
+                if (root) root.remove();
+            }"""
+        )
+        if choice != "yes":
+            raise RuntimeError(f"{source_name}: user declined scrape confirmation")
+        print(f"    → [{source_name}] user confirmed Yes")
+    except RuntimeError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - don't abort the scrape if the banner can't attach
+        print(f"    ! [{source_name}] user-wait skipped ({exc})")
+
+
 def scrape_board_with_playwright(
     context: BrowserContext,
     source_name: str,
@@ -108,11 +211,14 @@ def scrape_board_with_playwright(
     link_pattern: str,
     seen_urls: set[str],
     max_jobs: int = 15,
+    wait_for_user: bool | None = None,
 ) -> list[JobPost]:
     """
     Open a job board in Playwright, walk listing + detail pages, and capture
     JobPost rows from links / JSON-LD / intercepted JSON responses.
     """
+    if wait_for_user is None:
+        wait_for_user = WAIT_FOR_USER
     results: list[JobPost] = []
     intercepted: list[dict] = []
     page = context.new_page()
@@ -133,6 +239,20 @@ def scrape_board_with_playwright(
     page.on("response", on_response)
 
     try:
+        # Warm the origin first (https://www.place.com/) so bot edges / cookies settle
+        # before the deeper jobs listing path.
+        home_url = _site_home_url(board_url)
+        if home_url:
+            print(f"    → [{source_name}] opening site home {home_url}")
+            try:
+                _goto_with_retries(page, home_url, timeout=25000, attempts=2)
+                page.wait_for_timeout(1200)
+            except Exception as exc:  # noqa: BLE001 - continue to listing anyway
+                print(f"    ! [{source_name}] site home failed ({exc}); continuing to listing")
+
+        if wait_for_user:
+            _wait_for_user_continue(page, source_name)
+
         print(f"    → [{source_name}] opening {board_url}")
         _goto_with_retries(page, board_url, timeout=35000)
         try:

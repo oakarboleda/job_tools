@@ -7,6 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
 
+import browser_base
 from config_loader import apply_ats_direct_overrides, emit_result_json, filter_job_posts, load_config
 from models import JobPost
 from sources import load_all_sources
@@ -160,6 +161,9 @@ def main():
 
     config = load_config(args.config)
     apply_ats_direct_overrides(config)
+    browser_base.WAIT_FOR_USER = bool(args.headed)
+    if browser_base.WAIT_FOR_USER:
+        print("Headed mode: will highlight the page and wait for Yes before scraping.")
 
     if args.sources:
         requested = {s.strip().lower() for s in args.sources if s.strip()}

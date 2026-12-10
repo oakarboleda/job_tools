@@ -8,6 +8,7 @@ type SourceMeta = {
     name: string;
     group: string;
     requires_browser?: boolean;
+    site_url?: string;
 };
 
 type Props = {
@@ -40,10 +41,12 @@ export default function Index({ runs, selectedRun, providers, sources }: Props) 
 
     const [sourceKey, setSourceKey] = useState(Object.keys(sources)[0] ?? '');
     const [openBrowser, setOpenBrowser] = useState(true);
+    const [awaitingUser, setAwaitingUser] = useState(false);
 
     const [busy, setBusy] = useState(false);
     const selectedSource = sources[sourceKey];
     const selectedNeedsBrowser = Boolean(selectedSource?.requires_browser);
+    const siteUrl = selectedSource?.site_url?.trim() ?? '';
 
     // Keep the list and any open log fresh while runs are in flight.
     useEffect(() => {
@@ -173,9 +176,21 @@ export default function Index({ runs, selectedRun, providers, sources }: Props) 
                 </form>
 
                 <form
-                    className={`${cardClass} space-y-3 p-4`}
+                    className={`${cardClass} space-y-3 p-4 transition ${
+                        awaitingUser
+                            ? 'relative z-10 ring-4 ring-amber-400 ring-offset-2 ring-offset-amber-50 shadow-[0_0_0_9999px_rgba(15,23,42,0.45)]'
+                            : ''
+                    }`}
                     onSubmit={(e) => {
                         e.preventDefault();
+                        if (selectedNeedsBrowser && openBrowser && siteUrl && !awaitingUser) {
+                            window.open(siteUrl, '_blank', 'noopener,noreferrer');
+                            setAwaitingUser(true);
+                            return;
+                        }
+                        if (awaitingUser) {
+                            return;
+                        }
                         submit('/runs/source', {
                             source: sourceKey,
                             headed: selectedNeedsBrowser ? openBrowser : false,
@@ -184,13 +199,17 @@ export default function Index({ runs, selectedRun, providers, sources }: Props) 
                 >
                     <h2 className="font-semibold text-slate-900">Scrape a source</h2>
                     <p className="text-xs text-slate-500">
-                        Browser sources open the site with Playwright, scroll the listing, and capture job pages.
+                        Browser sources open the site home in a new tab, highlight this card, and wait for Yes before scraping.
                         API sources fetch JSON without a window.
                     </p>
                     <select
                         className={selectClass}
                         value={sourceKey}
-                        onChange={(e) => setSourceKey(e.target.value)}
+                        disabled={awaitingUser}
+                        onChange={(e) => {
+                            setSourceKey(e.target.value);
+                            setAwaitingUser(false);
+                        }}
                         aria-label="Source to scrape"
                     >
                         {Object.entries(sourceGroups).map(([group, entries]) => (
@@ -205,29 +224,100 @@ export default function Index({ runs, selectedRun, providers, sources }: Props) 
                         ))}
                     </select>
                     {selectedNeedsBrowser ? (
-                        <label className="flex items-start gap-2 text-sm text-slate-700">
-                            <input
-                                type="checkbox"
-                                className="mt-0.5 rounded border-slate-300"
-                                checked={openBrowser}
-                                onChange={(e) => setOpenBrowser(e.target.checked)}
-                            />
-                            <span>
-                                Open visible browser window
-                                <span className="mt-0.5 block text-xs text-slate-500">
-                                    Requires a local queue worker on this Mac (`php artisan queue:work
-                                    --queue=default,browser`). Docker Horizon cannot show a window.
+                        <>
+                            {siteUrl && (
+                                <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                                    Opens{' '}
+                                    <a
+                                        href={siteUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="font-medium text-indigo-700 underline"
+                                    >
+                                        {siteUrl}
+                                    </a>
+                                    , then asks you to confirm Yes before scraping.
+                                </p>
+                            )}
+                            <label className="flex items-start gap-2 text-sm text-slate-700">
+                                <input
+                                    type="checkbox"
+                                    className="mt-0.5 rounded border-slate-300"
+                                    checked={openBrowser}
+                                    disabled={awaitingUser}
+                                    onChange={(e) => {
+                                        setOpenBrowser(e.target.checked);
+                                        setAwaitingUser(false);
+                                    }}
+                                />
+                                <span>
+                                    Open site in a new browser tab and wait for Yes
+                                    <span className="mt-0.5 block text-xs text-slate-500">
+                                        Also runs Playwright headed locally (`php artisan queue:work
+                                        --queue=default,browser`). Docker Horizon cannot show a window.
+                                    </span>
                                 </span>
-                            </span>
-                        </label>
+                            </label>
+                            {awaitingUser && (
+                                <div
+                                    className="space-y-3 rounded-lg border-2 border-amber-400 bg-amber-50 p-4 text-sm text-amber-950"
+                                    role="alertdialog"
+                                    aria-labelledby="scrape-confirm-title"
+                                    aria-describedby="scrape-confirm-desc"
+                                >
+                                    <p id="scrape-confirm-title" className="font-semibold">
+                                        Confirm scrape for {selectedSource?.name ?? sourceKey}?
+                                    </p>
+                                    <p id="scrape-confirm-desc" className="text-amber-900/90">
+                                        The site tab is open. Finish cookies, login, or bot checks there, then choose Yes to start the scrape.
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                        <button
+                                            type="button"
+                                            className={`${primaryButtonClass} min-w-24`}
+                                            disabled={busy}
+                                            onClick={() => {
+                                                setAwaitingUser(false);
+                                                submit('/runs/source', {
+                                                    source: sourceKey,
+                                                    headed: true,
+                                                });
+                                            }}
+                                        >
+                                            Yes
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`${secondaryButtonClass} min-w-24`}
+                                            onClick={() => setAwaitingUser(false)}
+                                        >
+                                            No
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={secondaryButtonClass}
+                                            onClick={() => {
+                                                if (siteUrl) {
+                                                    window.open(siteUrl, '_blank', 'noopener,noreferrer');
+                                                }
+                                            }}
+                                        >
+                                            Re-open tab
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </>
                     ) : (
                         <p className="text-xs text-slate-500">
                             This source uses an API — no browser window will open.
                         </p>
                     )}
-                    <button type="submit" disabled={busy || !sourceKey} className={`${primaryButtonClass} w-full`}>
-                        {selectedNeedsBrowser && openBrowser ? 'Open site & scrape' : 'Scrape source'}
-                    </button>
+                    {!awaitingUser && (
+                        <button type="submit" disabled={busy || !sourceKey} className={`${primaryButtonClass} w-full`}>
+                            {selectedNeedsBrowser && openBrowser ? 'Open site & wait' : 'Scrape source'}
+                        </button>
+                    )}
                 </form>
             </section>
 

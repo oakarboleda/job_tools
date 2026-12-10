@@ -3,9 +3,111 @@ import type { FormEvent, ReactNode, SyntheticEvent } from 'react';
 import { cardClass, dangerButtonClass, inputClass, primaryButtonClass, secondaryButtonClass, selectClass } from '../../Components/styles';
 import { isHidden } from '../../resume/approval';
 import type {
-    BulletRow, ContentLibrary, EmploymentRow, JobTitleRow, KeywordRow, SkillRow, SummaryRow,
+    BulletKeywordRow, BulletRow, ContentLibrary, EmploymentRow, JobTitleRow, KeywordRow, SkillRow, SummaryRow,
 } from '../../resume/library-types';
 import { sortEmploymentByDate, sortSkillsByDate } from '../../resume/library-sort';
+
+function LinkedKeywordsEditor({
+    bullet,
+    mappings,
+    available,
+    keywords,
+    onUpdateMapping,
+    onUnlink,
+    onLinkExisting,
+    onAddNew,
+}: {
+    bullet: BulletRow;
+    mappings: BulletKeywordRow[];
+    available: KeywordRow[];
+    keywords: KeywordRow[];
+    onUpdateMapping: (mapping: BulletKeywordRow, patch: Partial<BulletKeywordRow>) => void;
+    onUnlink: (mapping: BulletKeywordRow) => void;
+    onLinkExisting: (keyword: KeywordRow) => void;
+    onAddNew: (value: string) => boolean;
+}) {
+    const [draft, setDraft] = useState('');
+
+    return (
+        <div className="space-y-2">
+            <h4 className="text-sm font-medium text-slate-700">Linked keywords</h4>
+            {mappings.map((mapping) => (
+                <div key={mapping.keywordId} className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm">{keywords.find((row) => row.id === mapping.keywordId)?.primaryKeyword}</span>
+                    <input
+                        aria-label="Mapping status"
+                        className={`${inputClass} max-w-36`}
+                        value={mapping.mappingStatus}
+                        onChange={(event) => onUpdateMapping(mapping, { mappingStatus: event.target.value })}
+                    />
+                    <input
+                        aria-label="Mapping source"
+                        className={`${inputClass} max-w-48`}
+                        value={mapping.source}
+                        onChange={(event) => onUpdateMapping(mapping, { source: event.target.value })}
+                    />
+                    <button type="button" className={dangerButtonClass} onClick={() => onUnlink(mapping)}>
+                        Unlink
+                    </button>
+                </div>
+            ))}
+            <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
+                <select
+                    aria-label="Link a keyword"
+                    className={selectClass}
+                    value=""
+                    disabled={available.length === 0}
+                    onChange={(event) => {
+                        const keyword = available.find((row) => row.id === event.target.value);
+                        if (keyword) {
+                            onLinkExisting(keyword);
+                        }
+                    }}
+                >
+                    <option value="">
+                        {available.length > 0 ? 'Link an existing keyword' : 'No unused keywords to link'}
+                    </option>
+                    {available.map((row) => (
+                        <option key={row.id} value={row.id}>{row.primaryKeyword || 'Untitled keyword'}</option>
+                    ))}
+                </select>
+                <div className="flex flex-wrap items-end gap-2">
+                    <label className="min-w-[12rem] flex-1 text-sm">
+                        <span className="mb-1 block font-medium text-slate-700">Add a new keyword</span>
+                        <input
+                            className={inputClass}
+                            maxLength={6000}
+                            placeholder="e.g. TypeScript"
+                            aria-label={`New keyword for ${bullet.existingBullet || 'bullet'}`}
+                            value={draft}
+                            onChange={(event) => setDraft(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (event.key !== 'Enter') {
+                                    return;
+                                }
+                                event.preventDefault();
+                                if (onAddNew(draft)) {
+                                    setDraft('');
+                                }
+                            }}
+                        />
+                    </label>
+                    <button
+                        type="button"
+                        className={secondaryButtonClass}
+                        onClick={() => {
+                            if (onAddNew(draft)) {
+                                setDraft('');
+                            }
+                        }}
+                    >
+                        Add & link
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
 
 type Field<Row> = [keyof Row, string, 'multiline'?];
 type LibraryTab = 'employment' | 'skills' | 'keywords' | 'summaries' | 'jobTitles';
@@ -272,44 +374,68 @@ export default function LibraryEditor({
         save();
     }
 
+    function linkKeywordToBullet(bullet: BulletRow, keyword: KeywordRow) {
+        if (library.bulletKeywords.some((row) => row.bulletId === bullet.bulletId && row.keywordId === keyword.id)) {
+            return;
+        }
+        change({
+            ...library,
+            bulletKeywords: [...library.bulletKeywords, {
+                bulletId: bullet.bulletId,
+                keywordId: keyword.id,
+                keyword: keyword.primaryKeyword,
+                mappingStatus: 'approved',
+                source: '',
+            }],
+        });
+    }
+
+    function addAndLinkKeyword(bullet: BulletRow, primaryKeyword: string) {
+        const label = primaryKeyword.trim();
+        if (!label) {
+            return false;
+        }
+        const existing = library.keywords.find(
+            (row) => row.primaryKeyword.trim().toLowerCase() === label.toLowerCase(),
+        );
+        if (existing) {
+            linkKeywordToBullet(bullet, existing);
+            return true;
+        }
+        const keyword = createRow('id', keywordFields, {
+            primaryKeyword: label,
+            status: 'approved',
+        });
+        change({
+            ...library,
+            keywords: [...library.keywords, keyword],
+            bulletKeywords: [...library.bulletKeywords, {
+                bulletId: bullet.bulletId,
+                keywordId: keyword.id,
+                keyword: keyword.primaryKeyword,
+                mappingStatus: 'approved',
+                source: '',
+            }],
+        });
+        return true;
+    }
+
     function bulletKeywords(bullet: BulletRow) {
         const mappings = library.bulletKeywords.filter((row) => row.bulletId === bullet.bulletId);
         const available = library.keywords.filter((keyword) => !mappings.some((row) => row.keywordId === keyword.id));
 
         return (
-            <div className="space-y-2">
-                <h4 className="text-sm font-medium text-slate-700">Linked keywords</h4>
-                {mappings.map((mapping) => (
-                    <div key={mapping.keywordId} className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm">{library.keywords.find((row) => row.id === mapping.keywordId)?.primaryKeyword}</span>
-                        <input aria-label="Mapping status" className={`${inputClass} max-w-36`} value={mapping.mappingStatus}
-                            onChange={(event) => setRows('bulletKeywords', library.bulletKeywords.map((row) =>
-                                row === mapping ? { ...row, mappingStatus: event.target.value } : row))} />
-                        <input aria-label="Mapping source" className={`${inputClass} max-w-48`} value={mapping.source}
-                            onChange={(event) => setRows('bulletKeywords', library.bulletKeywords.map((row) =>
-                                row === mapping ? { ...row, source: event.target.value } : row))} />
-                        <button type="button" className={dangerButtonClass}
-                            onClick={() => setRows('bulletKeywords', library.bulletKeywords.filter((row) => row !== mapping))}>
-                            Unlink
-                        </button>
-                    </div>
-                ))}
-                {available.length > 0 && (
-                    <select aria-label="Link a keyword" className={selectClass} value="" onChange={(event) => {
-                        const keyword = available.find((row) => row.id === event.target.value);
-                        if (keyword) {
-                            setRows('bulletKeywords', [...library.bulletKeywords, {
-                                bulletId: bullet.bulletId, keywordId: keyword.id, keyword: keyword.primaryKeyword,
-                                mappingStatus: 'approved', source: '',
-                            }]);
-                        }
-                    }}>
-                        <option value="">Link a keyword</option>
-                        {available.map((row) => <option key={row.id} value={row.id}>{row.primaryKeyword || 'Untitled keyword'}</option>)}
-                    </select>
-                )}
-                {library.keywords.length === 0 && <p className="text-sm text-slate-500">Add keywords in the Keywords section to link them here.</p>}
-            </div>
+            <LinkedKeywordsEditor
+                bullet={bullet}
+                mappings={mappings}
+                available={available}
+                keywords={library.keywords}
+                onUpdateMapping={(mapping, patch) => setRows('bulletKeywords', library.bulletKeywords.map((row) =>
+                    row === mapping ? { ...row, ...patch } : row))}
+                onUnlink={(mapping) => setRows('bulletKeywords', library.bulletKeywords.filter((row) => row !== mapping))}
+                onLinkExisting={(keyword) => linkKeywordToBullet(bullet, keyword)}
+                onAddNew={(value) => addAndLinkKeyword(bullet, value)}
+            />
         );
     }
 
