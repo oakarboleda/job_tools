@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Models\ScraperSetting;
+use App\Support\UsStates;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -17,9 +19,12 @@ class UpdateScraperSettingsRequest extends FormRequest
      */
     public function rules(): array
     {
+        $locationOptions = array_merge(['', 'US'], UsStates::codes());
+
         return [
-            'remote_only' => ['required', 'boolean'],
-            'usa_only' => ['required', 'boolean'],
+            'location_code' => ['nullable', 'string', Rule::in($locationOptions)],
+            'work_arrangements' => ['required', 'array', 'min:1'],
+            'work_arrangements.*' => ['string', Rule::in(ScraperSetting::WORK_ARRANGEMENTS)],
             'max_post_age_days' => ['required', 'integer', 'min:1', 'max:365'],
             'max_workers' => ['required', 'integer', 'min:1', 'max:64'],
             'search_keywords' => ['required', 'array', 'min:1'],
@@ -35,7 +40,18 @@ class UpdateScraperSettingsRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $location = $this->input('location_code');
+        $rawArrangements = $this->input('work_arrangements', []);
+        $arrangements = is_array($rawArrangements)
+            ? array_values(array_filter(
+                array_map(static fn ($value) => is_string($value) ? trim($value) : '', $rawArrangements),
+                static fn (string $value) => $value !== '',
+            ))
+            : [];
+
         $this->merge([
+            'location_code' => is_string($location) ? strtoupper(trim($location)) : '',
+            'work_arrangements' => $arrangements,
             'search_keywords' => $this->normalizeList($this->input('search_keywords', [])),
             'title_include_keywords' => $this->normalizeList($this->input('title_include_keywords', [])),
             'title_exclude_keywords' => $this->normalizeList($this->input('title_exclude_keywords', [])),

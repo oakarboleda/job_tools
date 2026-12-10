@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateScraperSettingsRequest;
 use App\Models\ScraperSetting;
+use App\Support\UsStates;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -19,15 +20,18 @@ class FilterSettingsController extends Controller
         }
 
         $settings = ScraperSetting::forUser($request->user());
+        $config = $settings->toPythonConfig();
 
         return Inertia::render('Settings/Index', [
-            'settings' => $settings->toPythonConfig(),
+            'settings' => $config,
             'defaults' => [
                 'search_keywords' => ScraperSetting::DEFAULT_SEARCH_KEYWORDS,
                 'title_include_keywords' => ScraperSetting::DEFAULT_TITLE_INCLUDE_KEYWORDS,
                 'title_exclude_keywords' => ScraperSetting::DEFAULT_TITLE_EXCLUDE_KEYWORDS,
             ],
             'groups' => $groups,
+            'states' => UsStates::all(),
+            'workArrangementOptions' => ScraperSetting::WORK_ARRANGEMENTS,
         ]);
     }
 
@@ -37,10 +41,13 @@ class FilterSettingsController extends Controller
         $validSources = array_keys(config('scraper.sources', []));
         $titleInclude = array_values($data['title_include_keywords']);
         $titleExclude = array_values($data['title_exclude_keywords'] ?? []);
+        $location = ScraperSetting::locationFieldsFromForm(
+            (string) $data['location_code'],
+            $data['work_arrangements'],
+        );
 
         ScraperSetting::forUser($request->user())->update([
-            'remote_only' => $data['remote_only'],
-            'usa_only' => $data['usa_only'],
+            ...$location,
             'max_post_age_days' => $data['max_post_age_days'],
             'max_workers' => $data['max_workers'],
             'search_keywords' => array_values($data['search_keywords']),

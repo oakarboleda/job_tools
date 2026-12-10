@@ -17,8 +17,8 @@ class FilterSettingsTest extends TestCase
         $source = array_key_first(config('scraper.sources'));
 
         return array_merge([
-            'remote_only' => true,
-            'usa_only' => false,
+            'location_code' => 'CA',
+            'work_arrangements' => ['Remote', 'Hybrid'],
             'max_post_age_days' => 14,
             'max_workers' => 8,
             'search_keywords' => ['software engineer', 'platform engineer'],
@@ -39,6 +39,8 @@ class FilterSettingsTest extends TestCase
                 ->has('defaults.title_include_keywords')
                 ->has('defaults.title_exclude_keywords')
                 ->has('groups.api')
+                ->has('states.CA')
+                ->has('workArrangementOptions')
             );
     }
 
@@ -52,7 +54,10 @@ class FilterSettingsTest extends TestCase
             ->assertSessionHas('success', 'Scraper filter saved. Upcoming scrape runs will use these rules.');
 
         $settings = ScraperSetting::forUser($user)->fresh();
-        $this->assertTrue($settings->remote_only);
+        $this->assertTrue($settings->usa_only);
+        $this->assertSame('CA', $settings->preferred_state);
+        $this->assertSame(['Remote', 'Hybrid'], $settings->work_arrangements);
+        $this->assertFalse($settings->remote_only);
         $this->assertSame(14, $settings->max_post_age_days);
         $this->assertSame(8, $settings->max_workers);
         $this->assertSame(['software engineer', 'platform engineer'], $settings->search_keywords);
@@ -60,6 +65,7 @@ class FilterSettingsTest extends TestCase
         $this->assertSame(['intern', 'manager'], $settings->title_exclude_keywords);
         $this->assertSame(['software engineer', 'swe'], $settings->toPythonConfig()['title_include_keywords']);
         $this->assertStringContainsString('software engineer', $settings->toPythonConfig()['title_include_regex']);
+        $this->assertSame('CA', $settings->toPythonConfig()['location_code']);
     }
 
     public function test_empty_title_include_is_rejected(): void
@@ -87,5 +93,14 @@ class FilterSettingsTest extends TestCase
         $this->actingAs($user)
             ->put('/settings', $this->validPayload(['enabled_sources' => ['made-up-source']]))
             ->assertSessionHasErrors('enabled_sources.0');
+    }
+
+    public function test_work_arrangements_require_at_least_one_option(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->put('/settings', $this->validPayload(['work_arrangements' => []]))
+            ->assertSessionHasErrors('work_arrangements');
     }
 }

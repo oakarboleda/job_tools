@@ -143,8 +143,11 @@ export type SourceOption = {
 export type SourceGroupKey = 'api' | 'public_browser' | 'auth_browser';
 
 export type SettingsForm = {
-    remote_only: boolean;
-    usa_only: boolean;
+    location_code: string;
+    work_arrangements: string[];
+    remote_only?: boolean;
+    usa_only?: boolean;
+    preferred_state?: string | null;
     max_post_age_days: number;
     max_workers: number;
     search_keywords: string[];

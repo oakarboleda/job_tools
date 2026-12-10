@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Support\UsStates;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ScraperSetting extends Model
 {
+    public const WORK_ARRANGEMENTS = ['Remote', 'Hybrid', 'On-site'];
+
     public const DEFAULT_TITLE_INCLUDE_REGEX = '\b(software|full[- ]?stack|back[- ]?end|front[- ]?end|platform|systems|infrastructure|distributed|web|product|staff|principal|founding)\b.*\b(engineer|developer|architect)\b|\b(swe|sde)\b';
 
     public const DEFAULT_TITLE_EXCLUDE_REGEX = '\b(intern|internship|qa|quality assurance|test engineer|sales engineer|solutions engineer|customer|support|recruiter|manager|director|vp)\b';
@@ -49,6 +52,8 @@ class ScraperSetting extends Model
         'user_id',
         'remote_only',
         'usa_only',
+        'preferred_state',
+        'work_arrangements',
         'max_post_age_days',
         'max_workers',
         'title_include_regex',
@@ -69,6 +74,7 @@ class ScraperSetting extends Model
         return [
             'remote_only' => 'boolean',
             'usa_only' => 'boolean',
+            'work_arrangements' => 'array',
             'max_post_age_days' => 'integer',
             'max_workers' => 'integer',
             'search_keywords' => 'array',
@@ -91,6 +97,8 @@ class ScraperSetting extends Model
         return [
             'remote_only' => true,
             'usa_only' => true,
+            'preferred_state' => null,
+            'work_arrangements' => ['Remote'],
             'max_post_age_days' => 3,
             'max_workers' => 20,
             'title_include_regex' => self::DEFAULT_TITLE_INCLUDE_REGEX,
@@ -201,14 +209,102 @@ class ScraperSetting extends Model
         };
     }
 
+    /**
+     * @param  mixed  $raw
+     * @return list<string>
+     */
+    public static function normalizeWorkArrangements(mixed $raw): array
+    {
+        if (! is_array($raw)) {
+            return ['Remote'];
+        }
+
+        $allowed = array_flip(self::WORK_ARRANGEMENTS);
+        $normalized = [];
+        foreach ($raw as $value) {
+            if (! is_string($value)) {
+                continue;
+            }
+            $trimmed = trim($value);
+            if ($trimmed !== '' && isset($allowed[$trimmed]) && ! in_array($trimmed, $normalized, true)) {
+                $normalized[] = $trimmed;
+            }
+        }
+
+        return $normalized !== [] ? $normalized : ['Remote'];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function normalizedWorkArrangements(): array
+    {
+        if ($this->work_arrangements === null) {
+            return $this->remote_only ? ['Remote'] : self::WORK_ARRANGEMENTS;
+        }
+
+        return self::normalizeWorkArrangements($this->work_arrangements);
+    }
+
+    /** Form value: empty = anywhere, US = any US state, or a 2-letter state code. */
+    public function locationCode(): string
+    {
+        if (UsStates::isValidCode($this->preferred_state)) {
+            return strtoupper((string) $this->preferred_state);
+        }
+
+        return $this->usa_only ? 'US' : '';
+    }
+
+    /**
+     * @return array{usa_only: bool, preferred_state: string|null, remote_only: bool, work_arrangements: list<string>}
+     */
+    public static function locationFieldsFromForm(string $locationCode, array $workArrangements): array
+    {
+        $code = strtoupper(trim($locationCode));
+        $arrangements = self::normalizeWorkArrangements($workArrangements);
+
+        if (UsStates::isValidCode($code)) {
+            return [
+                'usa_only' => true,
+                'preferred_state' => $code,
+                'remote_only' => $arrangements === ['Remote'],
+                'work_arrangements' => $arrangements,
+            ];
+        }
+
+        if ($code === 'US') {
+            return [
+                'usa_only' => true,
+                'preferred_state' => null,
+                'remote_only' => $arrangements === ['Remote'],
+                'work_arrangements' => $arrangements,
+            ];
+        }
+
+        return [
+            'usa_only' => false,
+            'preferred_state' => null,
+            'remote_only' => $arrangements === ['Remote'],
+            'work_arrangements' => $arrangements,
+        ];
+    }
+
     public function toPythonConfig(): array
     {
         $titleInclude = $this->normalizedTitleIncludeKeywords();
         $titleExclude = $this->normalizedTitleExcludeKeywords();
+        $workArrangements = $this->normalizedWorkArrangements();
+        $preferredState = UsStates::isValidCode($this->preferred_state)
+            ? strtoupper((string) $this->preferred_state)
+            : null;
 
         return [
-            'remote_only' => (bool) $this->remote_only,
+            'remote_only' => $workArrangements === ['Remote'],
             'usa_only' => (bool) $this->usa_only,
+            'preferred_state' => $preferredState,
+            'work_arrangements' => $workArrangements,
+            'location_code' => $this->locationCode(),
             'max_post_age_days' => (int) $this->max_post_age_days,
             'max_workers' => (int) $this->max_workers,
             'title_include_keywords' => $titleInclude,

@@ -1,6 +1,6 @@
 import { Link, useForm } from '@inertiajs/react';
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
-import { cardClass, inputClass, primaryButtonClass, secondaryButtonClass } from '../../Components/styles';
+import { cardClass, inputClass, primaryButtonClass, secondaryButtonClass, selectClass } from '../../Components/styles';
 import AppLayout from '../../Layouts/AppLayout';
 import type { SettingsForm, SourceGroupKey, SourceOption } from '../../types';
 
@@ -12,6 +12,8 @@ type Props = {
         title_exclude_keywords: string[];
     };
     groups: Record<SourceGroupKey, SourceOption[]>;
+    states: Record<string, string>;
+    workArrangementOptions: string[];
 };
 
 const GROUP_META: { key: SourceGroupKey; label: string; hint: string }[] = [
@@ -26,9 +28,13 @@ const GROUP_META: { key: SourceGroupKey; label: string; hint: string }[] = [
 
 type KeywordField = 'search_keywords' | 'title_include_keywords' | 'title_exclude_keywords';
 
-export default function Index({ settings, defaults, groups }: Props) {
+export default function Index({ settings, defaults, groups, states, workArrangementOptions }: Props) {
     const form = useForm<SettingsForm>({
         ...settings,
+        location_code: settings.location_code ?? (settings.usa_only ? 'US' : ''),
+        work_arrangements: settings.work_arrangements ?? (settings.remote_only === false
+            ? workArrangementOptions
+            : ['Remote']),
         search_keywords: settings.search_keywords ?? [],
         title_include_keywords: settings.title_include_keywords ?? [],
         title_exclude_keywords: settings.title_exclude_keywords ?? [],
@@ -84,6 +90,23 @@ export default function Index({ settings, defaults, groups }: Props) {
         form.setData(
             'enabled_sources',
             enabled ? [...current, key] : current.filter((existing) => existing !== key),
+        );
+    };
+
+    const toggleWorkArrangement = (value: string, enabled: boolean) => {
+        const current = form.data.work_arrangements;
+        if (enabled) {
+            form.setData('work_arrangements', [...current, value]);
+            return;
+        }
+
+        if (current.length <= 1) {
+            return;
+        }
+
+        form.setData(
+            'work_arrangements',
+            current.filter((existing) => existing !== value),
         );
     };
 
@@ -183,27 +206,51 @@ export default function Index({ settings, defaults, groups }: Props) {
                     )}
 
                     <div>
-                        <p className="mb-2 text-sm font-medium text-slate-700">Location</p>
-                        <div className="space-y-2 text-sm text-slate-700">
-                            <label className="flex items-center gap-2">
-                                <input
-                                    type="checkbox"
-                                    className="rounded border-slate-300"
-                                    checked={form.data.remote_only}
-                                    onChange={(e) => form.setData('remote_only', e.target.checked)}
-                                />
-                                Remote jobs only
-                            </label>
-                            <label className="flex items-center gap-2">
-                                <input
-                                    type="checkbox"
-                                    className="rounded border-slate-300"
-                                    checked={form.data.usa_only}
-                                    onChange={(e) => form.setData('usa_only', e.target.checked)}
-                                />
-                                US-based jobs only
-                            </label>
+                        <label htmlFor="location_code" className="mb-1 block text-sm font-medium text-slate-700">
+                            Location
+                        </label>
+                        <select
+                            id="location_code"
+                            className={selectClass}
+                            value={form.data.location_code}
+                            onChange={(e) => form.setData('location_code', e.target.value)}
+                            autoComplete="address-level1"
+                        >
+                            <option value="">Anywhere</option>
+                            <option value="US">United States (any state)</option>
+                            {Object.entries(states).map(([code, name]) => (
+                                <option key={code} value={code}>
+                                    {name}
+                                </option>
+                            ))}
+                        </select>
+                        {form.errors.location_code && (
+                            <p className="mt-1 text-sm text-red-600">{form.errors.location_code}</p>
+                        )}
+                        <p className="mt-1 text-xs text-slate-500">
+                            Prefer jobs in this state when a listing includes a location. Remote US roles still match when
+                            Remote is enabled below.
+                        </p>
+                    </div>
+
+                    <div>
+                        <p className="mb-2 text-sm font-medium text-slate-700">Work arrangement</p>
+                        <div className="flex flex-wrap gap-3 text-sm text-slate-700">
+                            {workArrangementOptions.map((option) => (
+                                <label key={option} className="flex items-center gap-2">
+                                    <input
+                                        type="checkbox"
+                                        className="rounded border-slate-300"
+                                        checked={form.data.work_arrangements.includes(option)}
+                                        onChange={(e) => toggleWorkArrangement(option, e.target.checked)}
+                                    />
+                                    {option}
+                                </label>
+                            ))}
                         </div>
+                        {form.errors.work_arrangements && (
+                            <p className="mt-1 text-sm text-red-600">{form.errors.work_arrangements}</p>
+                        )}
                     </div>
 
                     <div className="grid gap-4 sm:grid-cols-2">

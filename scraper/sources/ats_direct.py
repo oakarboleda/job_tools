@@ -105,6 +105,62 @@ MAX_POST_AGE_DAYS = 3
 MAX_WORKERS = 20
 REMOTE_ONLY = True  # Set True to drop hybrid/on-site roles and keep only Remote roles
 USA_ONLY = True     # Set True to drop non-US roles and keep only US-eligible roles
+PREFERRED_STATE = ""  # Optional 2-letter US state code; empty means any US location
+WORK_ARRANGEMENTS = ["Remote"]  # Allowed modes: Remote, Hybrid, On-site
+
+US_STATE_NAMES = {
+    "AL": "alabama",
+    "AK": "alaska",
+    "AZ": "arizona",
+    "AR": "arkansas",
+    "CA": "california",
+    "CO": "colorado",
+    "CT": "connecticut",
+    "DE": "delaware",
+    "DC": "district of columbia",
+    "FL": "florida",
+    "GA": "georgia",
+    "HI": "hawaii",
+    "ID": "idaho",
+    "IL": "illinois",
+    "IN": "indiana",
+    "IA": "iowa",
+    "KS": "kansas",
+    "KY": "kentucky",
+    "LA": "louisiana",
+    "ME": "maine",
+    "MD": "maryland",
+    "MA": "massachusetts",
+    "MI": "michigan",
+    "MN": "minnesota",
+    "MS": "mississippi",
+    "MO": "missouri",
+    "MT": "montana",
+    "NE": "nebraska",
+    "NV": "nevada",
+    "NH": "new hampshire",
+    "NJ": "new jersey",
+    "NM": "new mexico",
+    "NY": "new york",
+    "NC": "north carolina",
+    "ND": "north dakota",
+    "OH": "ohio",
+    "OK": "oklahoma",
+    "OR": "oregon",
+    "PA": "pennsylvania",
+    "RI": "rhode island",
+    "SC": "south carolina",
+    "SD": "south dakota",
+    "TN": "tennessee",
+    "TX": "texas",
+    "UT": "utah",
+    "VT": "vermont",
+    "VA": "virginia",
+    "WA": "washington",
+    "WV": "west virginia",
+    "WI": "wisconsin",
+    "WY": "wyoming",
+}
 SEARCH_KEYWORDS: list[str] = []
 
 TITLE_INCLUDE_RE = re.compile(
@@ -187,6 +243,48 @@ def _infer_work_mode(location: str, is_remote: bool | None = None) -> str:
     return "On-site" if location else ""
 
 
+def _matches_work_arrangement(work_arrangement: str, is_remote: bool | None = None) -> bool:
+    """Keep jobs whose inferred work mode is in WORK_ARRANGEMENTS."""
+    allowed = {item.strip().lower() for item in WORK_ARRANGEMENTS if isinstance(item, str) and item.strip()}
+    if not allowed:
+        return True
+
+    mode = _infer_work_mode(work_arrangement or "", is_remote).lower()
+    if not mode and is_remote is True:
+        mode = "remote"
+    if not mode:
+        # Unknown arrangement: keep only when every mode is allowed.
+        return allowed >= {"remote", "hybrid", "on-site"}
+    return mode in allowed
+
+
+def _matches_preferred_state(location: str, is_remote: bool | None = None) -> bool:
+    """When PREFERRED_STATE is set, require that state (or Remote US when Remote is allowed)."""
+    state = (PREFERRED_STATE or "").strip().upper()
+    if not state:
+        return True
+
+    loc = (location or "").strip()
+    mode = _infer_work_mode(loc, is_remote)
+    if mode == "Remote" and "remote" in {item.strip().lower() for item in WORK_ARRANGEMENTS}:
+        # Remote US roles are kept for a preferred state filter.
+        return True
+
+    if not loc:
+        return False
+
+    # Match ", CA" / " CA " / trailing state codes and full state names.
+    code_re = re.compile(rf"(?:^|[\s,(/]){re.escape(state)}(?:$|[\s,)/])", re.IGNORECASE)
+    if code_re.search(loc):
+        return True
+
+    name = US_STATE_NAMES.get(state, "")
+    if name and re.search(rf"\b{re.escape(name)}\b", loc, re.IGNORECASE):
+        return True
+
+    return False
+
+
 def _is_us_eligible(location: str, country_code: str = "", is_remote: bool | None = None) -> bool:
     """Applies REMOTE_ONLY and (when enabled) USA_ONLY location eligibility checks."""
     loc = (location or "").strip()
@@ -194,6 +292,10 @@ def _is_us_eligible(location: str, country_code: str = "", is_remote: bool | Non
 
     work_mode = _infer_work_mode(loc, is_remote)
     if REMOTE_ONLY and work_mode != "Remote":
+        return False
+    if WORK_ARRANGEMENTS and not _matches_work_arrangement(work_mode, is_remote=is_remote):
+        return False
+    if not _matches_preferred_state(loc, is_remote=is_remote):
         return False
 
     if not USA_ONLY:

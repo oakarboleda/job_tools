@@ -61,6 +61,28 @@ def apply_ats_direct_overrides(config: dict[str, Any]) -> dict[str, Any]:
         ats_direct.USA_ONLY = bool(config["usa_only"])
         applied["usa_only"] = ats_direct.USA_ONLY
 
+    preferred_state = config.get("preferred_state")
+    if isinstance(preferred_state, str) and preferred_state.strip():
+        ats_direct.PREFERRED_STATE = preferred_state.strip().upper()
+        applied["preferred_state"] = ats_direct.PREFERRED_STATE
+    else:
+        ats_direct.PREFERRED_STATE = ""
+        applied["preferred_state"] = ""
+
+    work_arrangements = config.get("work_arrangements")
+    if isinstance(work_arrangements, list):
+        normalized = [
+            item.strip()
+            for item in work_arrangements
+            if isinstance(item, str) and item.strip()
+        ]
+        if normalized:
+            ats_direct.WORK_ARRANGEMENTS = normalized
+            applied["work_arrangements"] = normalized
+            # Keep REMOTE_ONLY in sync for legacy callers.
+            ats_direct.REMOTE_ONLY = normalized == ["Remote"]
+            applied["remote_only"] = ats_direct.REMOTE_ONLY
+
     if "max_post_age_days" in config and config["max_post_age_days"] is not None:
         ats_direct.MAX_POST_AGE_DAYS = max(1, int(config["max_post_age_days"]))
         applied["max_post_age_days"] = ats_direct.MAX_POST_AGE_DAYS
@@ -132,9 +154,14 @@ def filter_job_posts(jobs: list[Any], config: dict[str, Any]) -> list[Any]:
             continue
 
         location = getattr(job, "location", "") or ""
-        arrangement = (getattr(job, "work_arrangement", "") or "").lower()
-        is_remote = True if "remote" in arrangement else None
+        arrangement = getattr(job, "work_arrangement", "") or ""
+        arrangement_l = arrangement.lower()
+        is_remote = True if "remote" in arrangement_l else None
         if not ats_direct._is_us_eligible(location, is_remote=is_remote):
+            continue
+        if not ats_direct._matches_work_arrangement(arrangement, is_remote=is_remote):
+            continue
+        if not ats_direct._matches_preferred_state(location, is_remote=is_remote):
             continue
 
         posted_at = getattr(job, "posted_at", "") or ""
